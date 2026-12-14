@@ -43,12 +43,27 @@ QList<PersonalRecord> PersonalRecordService::evaluateAllRecords() {
     const QString today = timeutil::todayLocalDateStr();
     QSqlQuery q(m_db.database());
 
-    // 1. Longest uninterrupted focus session (minutes)
-    q.exec(QStringLiteral(
-        "SELECT COALESCE(MAX(actual_seconds), 0) / 60.0, COALESCE(local_date, '') "
-        "FROM focus_sessions WHERE mode = 'focus' AND status = 'completed'"));
-    if (q.next() && q.value(0).toDouble() > 0.0) {
-        evaluateHigherRecord(QStringLiteral("longest_focus_min"), q.value(0).toDouble(), q.value(1).toString());
+    // 1. Longest uninterrupted focus / study session (minutes) across Pomodoro and Stopwatch
+    double bestSessionMin = 0.0;
+    QString bestSessionDate;
+    if (q.exec(QStringLiteral(
+            "SELECT actual_seconds / 60.0, COALESCE(local_date, '') "
+            "FROM focus_sessions WHERE mode = 'focus' AND status = 'completed' "
+            "ORDER BY actual_seconds DESC LIMIT 1")) && q.next()) {
+        bestSessionMin = q.value(0).toDouble();
+        bestSessionDate = q.value(1).toString();
+    }
+    if (q.exec(QStringLiteral(
+            "SELECT actual_seconds / 60.0, COALESCE(local_date, '') "
+            "FROM study_sessions ORDER BY actual_seconds DESC LIMIT 1")) && q.next()) {
+        const double swMin = q.value(0).toDouble();
+        if (swMin > bestSessionMin) {
+            bestSessionMin = swMin;
+            bestSessionDate = q.value(1).toString();
+        }
+    }
+    if (bestSessionMin > 0.0) {
+        evaluateHigherRecord(QStringLiteral("longest_focus_min"), bestSessionMin, bestSessionDate);
     }
 
     // 2. Most focused hours in one week & 7. Highest focus sessions in one week
@@ -98,15 +113,25 @@ QList<PersonalRecord> PersonalRecordService::evaluateAllRecords() {
         evaluateHigherRecord(QStringLiteral("longest_streak_days"), static_cast<double>(longestStreak), today);
     }
 
-    // 5. Most tasks completed in a week
-    q.prepare(QStringLiteral("SELECT COUNT(*) FROM tasks WHERE status = 'completed' AND substr(completed_at, 1, 10) >= ?"));
-    q.addBindValue(weekStart);
-    if (q.exec() && q.next() && q.value(0).toInt() > 0) {
-        evaluateHigherRecord(QStringLiteral("most_tasks_week"), q.value(0).toDouble(), weekStart);
+    // 5. Most tasks completed in a local week (convert completed_at UTC -> local date)
+    q.exec(QStringLiteral("SELECT completed_at FROM tasks WHERE status = 'completed' AND completed_at IS NOT NULL"));
+    int tasksThisWeek = 0;
+    while (q.next()) {
+        const QString ld = timeutil::localDateFromUtcIso(q.value(0).toString());
+        if (ld >= weekStart && ld <= weekEnd) {
+            ++tasksThisWeek;
+        }
+    }
+    if (tasksThisWeek > 0) {
+        evaluateHigherRecord(QStringLiteral("most_tasks_week"), static_cast<double>(tasksThisWeek), weekStart);
     }
 
-    // 6. Lowest distraction frequency (only when >= 5 sessions logged in week)
-    q.prepare(QStringLiteral("SELECT COUNT(*) FROM focus_sessions WHERE mode = 'focus' AND local_date >= ? AND local_date <= ?"));
+    // 6. Lowest distraction frequency (only when >= 5 focus/study sessions logged in week)
+    q.prepare(QStringLiteral(
+        "SELECT (SELECT COUNT(*) FROM focus_sessions WHERE mode = 'focus' AND local_date >= ? AND local_date <= ?) + "
+        "(SELECT COUNT(*) FROM study_sessions WHERE local_date >= ? AND local_date <= ?)"));
+    q.addBindValue(weekStart);
+    q.addBindValue(weekEnd);
     q.addBindValue(weekStart);
     q.addBindValue(weekEnd);
     int wkSessions = (q.exec() && q.next()) ? q.value(0).toInt() : 0;
@@ -115,10 +140,19 @@ QList<PersonalRecord> PersonalRecordService::evaluateAllRecords() {
         q.addBindValue(weekStart);
         q.addBindValue(weekEnd);
         int wkDist = (q.exec() && q.next()) ? q.value(0).toInt() : 0;
-        const double freq = static_cast<double>(wkDist) / static_cast<double>(wkSessions);
+        const double freq = std::round((static_cast<double>(wkDist) / static_cast<double>(wkSessions)) * 100.0) / 100.0;
         auto existing = m_progression.getPersonalRecord(QStringLiteral("lowest_distraction_freq"));
-        if (existing && (existing->recordDate.isEmpty() || freq < existing->currentValue)) {
-            m_progression.updatePersonalRecord(QStringLiteral("lowest_distraction_freq"), freq, weekStart);
+        if (existing && (existing->recordDate.isEmpty() || freq < existing->currentValue - 1e-6)) {
+            if (m_progression.updatePersonalRecord(QStringLiteral("lowest_distraction_freq"), freq, weekStart)) {
+                TimelineEvent tev;
+                tev.eventKey = QStringLiteral("pr_lowest_distraction_freq_%1_%2").arg(weekStart).arg(QString::number(freq, 'f', 2));
+                tev.category = QStringLiteral("Personal records");
+                tev.title = QStringLiteral("New Personal Record: %1").arg(existing->title);
+                tev.description = QStringLiteral("Reached %1 %2").arg(freq, 0, 'f', 2).arg(existing->unit);
+                m_progression.insertTimelineEvent(tev);
+                auto updated = m_progression.getPersonalRecord(QStringLiteral("lowest_distraction_freq"));
+                if (updated) emit newPersonalRecord(*updated);
+            }
         }
     }
 
@@ -139,7 +173,7 @@ QList<PersonalRecord> PersonalRecordService::evaluateAllRecords() {
     if (wkQual > 0) {
         const QString prevWeekStart = QDate::fromString(weekStart, Qt::ISODate).addDays(-7).toString(Qt::ISODate);
         const QString prevWeekEnd = QDate::fromString(weekStart, Qt::ISODate).addDays(-1).toString(Qt::ISODate);
-        q.prepare(QStringLiteral("SELECT COUNT(*) FROM streak_records WHERE local_date >= ? AND local_date <= ? AND qualified = 0 AND is_rest_day = 0"));
+        q.prepare(QStringLiteral("SELECT COUNT(*) FROM streak_records WHERE local_date >= ? AND local_date <= ? AND qualified = 0 AND is_rest_day = 0 AND is_emergency_pause = 0"));
         q.addBindValue(prevWeekStart);
         q.addBindValue(prevWeekEnd);
         if (q.exec() && q.next() && q.value(0).toInt() > 0) {

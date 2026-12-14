@@ -366,6 +366,7 @@ void BoardsPage::openNewTaskDialog() {
 void BoardsPage::openEditTaskDialog(qint64 taskId) {
     auto opt = m_app.tasks().findById(taskId);
     if (!opt) return;
+    const TaskStatus prevStatus = opt->status;
     Task t = *opt;
 
     QDialog dlg(this);
@@ -418,8 +419,11 @@ void BoardsPage::openEditTaskDialog(qint64 taskId) {
         if (!m_app.tasks().updateTask(t, &err)) {
             QMessageBox::warning(this, QStringLiteral("Cannot Update Task"), err);
         } else {
-            if (t.status == TaskStatus::Completed) m_app.completeTaskAndReward(t.id);
-            else emit m_app.dataChanged();
+            if (t.status == TaskStatus::Completed && prevStatus != TaskStatus::Completed) {
+                m_app.completeTaskAndReward(t.id);
+            } else {
+                emit m_app.dataChanged();
+            }
         }
     }
 }
@@ -442,6 +446,8 @@ void BoardsPage::refreshCommitments() {
             .arg(qRound(todayStreak->commitmentPct))
             .arg(todayStreak->studySeconds / 60)
             .arg(todayStreak->reviewCompleted ? QStringLiteral("Done") : QStringLiteral("Pending")));
+    } else {
+        m_restDayStatusLabel->setText(QStringLiteral("Confirm 1–3 realistic commitments, complete >= 80%, meet your study goal, and finish Daily Review to qualify today."));
     }
 
     if (list.isEmpty()) {

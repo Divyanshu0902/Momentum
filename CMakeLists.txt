@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Momentum VERSION 1.1.0 LANGUAGES CXX)
+project(Momentum VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +13,7 @@ if(NOT CMAKE_PREFIX_PATH AND EXISTS "D:/Qt/6.8.1/mingw_64")
     list(APPEND CMAKE_PREFIX_PATH "D:/Qt/6.8.1/mingw_64")
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Sql Test Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Sql Network Test Svg)
 
 set(MOMENTUM_CORE_SOURCES
     src/models/DomainModels.h
@@ -128,7 +128,7 @@ else()
         resources/momentum.rc
     )
 endif()
-target_link_libraries(Momentum PRIVATE momentum_core)
+target_link_libraries(Momentum PRIVATE momentum_core Qt6::Network)
 
 enable_testing()
 add_subdirectory(tests)

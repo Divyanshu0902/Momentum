@@ -78,7 +78,7 @@ double AnalyticsEngine::queryMetricForDateRange(const QString& startStr, const Q
     } else if (metric == AnalyticsMetric::CommitmentCompletionPct) {
         q.prepare(QStringLiteral(
             "SELECT COUNT(*), COALESCE(SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END), 0) "
-            "FROM daily_commitments WHERE local_date >= ? AND local_date <= ?"));
+            "FROM daily_commitments WHERE local_date >= ? AND local_date <= ? AND confirmed_at IS NOT NULL AND confirmed_at != ''"));
         q.addBindValue(startStr);
         q.addBindValue(endStr);
         if (q.exec() && q.next() && q.value(0).toInt() > 0) {
@@ -132,7 +132,7 @@ AnalyticsSummary AnalyticsEngine::buildSummary(AnalyticsRange range) const {
 
     q.prepare(QStringLiteral(
         "SELECT COUNT(*), COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) "
-        "FROM daily_commitments WHERE local_date >= ? AND local_date <= ?"));
+        "FROM daily_commitments WHERE local_date >= ? AND local_date <= ? AND confirmed_at IS NOT NULL AND confirmed_at != ''"));
     q.addBindValue(startStr);
     q.addBindValue(endStr);
     if (q.exec() && q.next() && q.value(0).toInt() > 0) {
@@ -159,10 +159,12 @@ AnalyticsSummary AnalyticsEngine::buildSummary(AnalyticsRange range) const {
     if (!todayRec || !todayRec->qualified) {
         cursor = today.addDays(-1);
     }
-    for (int i = 0; i < 365; ++i) {
-        const auto rec = m_gamRepo.getStreakRecord(cursor.toString(Qt::ISODate));
+    for (int i = 0; i < 730; ++i) {
+        const QString cStr = cursor.toString(Qt::ISODate);
+        const auto rec = m_gamRepo.getStreakRecord(cStr);
+        const auto rest = m_gamRepo.getRestDay(cStr);
         if (rec && rec->qualified) ++cur;
-        else if (rec && (rec->isRestDay || rec->isEmergencyPause)) {}
+        else if ((rec && (rec->isRestDay || rec->isEmergencyPause)) || rest.has_value()) {}
         else break;
         cursor = cursor.addDays(-1);
     }
@@ -210,14 +212,36 @@ QList<AnalyticsPoint> AnalyticsEngine::buildSeries(AnalyticsRange range, Analyti
                 }
             }
         } else if (metric == AnalyticsMetric::CommitmentCompletionPct) {
-            q.prepare(QStringLiteral("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END), 0) FROM daily_commitments WHERE local_date = ?"));
+            q.prepare(QStringLiteral(
+                "SELECT status, completed_at FROM daily_commitments "
+                "WHERE local_date = ? AND confirmed_at IS NOT NULL AND confirmed_at != ''"));
             q.addBindValue(todayStr);
-            double pct = 0.0;
-            if (q.exec() && q.next() && q.value(0).toInt() > 0) {
-                pct = (q.value(1).toDouble() * 100.0) / q.value(0).toDouble();
-            }
+            int totalConfirmed = 0;
+            int completedByBucket[6] = {0, 0, 0, 0, 0, 0};
             const int curBucket = qBound(0, QTime::currentTime().hour() / 4, 5);
-            buckets[curBucket] = pct;
+            if (q.exec()) {
+                while (q.next()) {
+                    ++totalConfirmed;
+                    if (q.value(0).toString() == QLatin1String("completed")) {
+                        const QString compIso = q.value(1).toString();
+                        int b = curBucket;
+                        if (!compIso.isEmpty()) {
+                            const QDateTime cDt = timeutil::fromUtcIso(compIso).toLocalTime();
+                            if (cDt.isValid() && cDt.date().toString(Qt::ISODate) == todayStr) {
+                                b = qBound(0, cDt.time().hour() / 4, 5);
+                            } else if (cDt.isValid() && cDt.date().toString(Qt::ISODate) < todayStr) {
+                                b = 0;
+                            }
+                        }
+                        for (int k = b; k < 6; ++k) ++completedByBucket[k];
+                    }
+                }
+            }
+            if (totalConfirmed > 0) {
+                for (int k = 0; k <= curBucket; ++k) {
+                    buckets[k] = (static_cast<double>(completedByBucket[k]) * 100.0) / static_cast<double>(totalConfirmed);
+                }
+            }
         }
 
         for (int i = 0; i < 6; ++i) {
@@ -324,11 +348,20 @@ QList<StreakDayRecord> AnalyticsEngine::buildStreakCalendar(int days) const {
     for (int i = 0; i < days; ++i) {
         const QString dStr = start.addDays(i).toString(Qt::ISODate);
         auto rec = m_gamRepo.getStreakRecord(dStr);
+        auto rest = m_gamRepo.getRestDay(dStr);
         if (rec) {
+            if (rest) {
+                rec->isRestDay = (rest->kind == QLatin1String("rest_day"));
+                rec->isEmergencyPause = (rest->kind == QLatin1String("emergency_pause"));
+            }
             out.append(*rec);
         } else {
             StreakDayRecord empty;
             empty.localDate = dStr;
+            if (rest) {
+                empty.isRestDay = (rest->kind == QLatin1String("rest_day"));
+                empty.isEmergencyPause = (rest->kind == QLatin1String("emergency_pause"));
+            }
             out.append(empty);
         }
     }

@@ -92,13 +92,15 @@ private slots:
         auto r0 = qualifyDay(today, 3, 2, 70);
         QVERIFY(!r0.qualified);
 
-        // Complete 3rd commitment -> 3/3 = 100% -> Streak hits 3 -> First Steps achievement unlocked!
+        // Complete 3rd commitment -> 3/3 = 100% -> Streak hits 3 -> First Steps achievement unlocked & rewarded!
         const auto todayList = commitments.listForDate(today.toString(Qt::ISODate));
         QVERIFY(commitments.setCommitmentStatus(todayList[2].id, QStringLiteral("completed")));
         r0 = streaks.evaluateDate(today);
         QVERIFY(r0.qualified);
         QCOMPARE(r0.streakCount, 3);
         QVERIFY(gamRepo.isAchievementUnlocked(QStringLiteral("streak_3")));
+        achievements.evaluateAll(today);
+        QVERIFY(gamRepo.hasProcessedEvent(QStringLiteral("ach_reward_streak_3")));
 
         // Verify permanent achievement remains even if tomorrow breaks!
         auto tomorrowFail = streaks.evaluateDate(today.addDays(1));

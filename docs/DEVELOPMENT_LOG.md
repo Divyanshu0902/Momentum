@@ -37,3 +37,13 @@
 - Added Pomodoro Focus session completion chime (`resources/sounds/pomodoro_complete.wav`, Win32 `SoundPlayer` with `winmm`, Settings toggle `timer.completion_sound` + `Test Chime` button; auto-suppressed on `offscreen` test platform).
 - Implemented dual **Study (left of Play/Pause) + Break (right of Play/Pause)** tracking in Normal Stopwatch mode (`TimerEngine`, SQLite schema v2 migration adding `accumulated_break_ms` and `break_seconds`, `DashboardPage`, `PomodoroPage`, `FloatingTimerWidget` Full & Compact modes, and `LogsPage`). Break duration runs only while paused in Stopwatch mode and never counts toward study hours, milestones, XP, or streaks.
 - Re-executed all 5 Qt Test suites via CTest (`100% tests passed out of 5`), redeployed portable bundle, and built `dist/Momentum-Setup-1.1.0-x64.exe`.
+
+## 2026-12-14 — Release v1.1.1 (QA Audit Fixes & 1h+ Compact Widget Auto-Resize)
+
+- **Floating Widget (`1h+` overflow & Pomodoro safety)**: Triggered dynamic `resizeToFitContent()` inside `syncFromEngine()` whenever the Compact widget's `sizeHint()` grows or shrinks (so crossing `01:00:00` on either Study or Break timer expands the widget frame cleanly without clipping seconds); updated Pomodoro active `Reset` action on the full widget to `End Early` (preserving elapsed focus).
+- **Single-Instance & Clean Installer Upgrades**: Added `QLocalServer` + Win32 `MomentumSingleInstanceMutex` in `main.cpp` and `AppMutex`/`CloseApplications=force` in `installer/Momentum.iss` so upgrades cleanly replace tray-resident instances and second launches raise the existing window.
+- **Analytics, Streaks, Achievements & Personal Records Fixes**:
+  - Updated `AchievementEngine::evaluateAll()` to idempotently award MP, XP, Timeline, and toast even if `StreakEngine` unlocked the milestone row first.
+  - Aligned `AnalyticsEngine` `currentStreak()` and `buildStreakCalendar(35)` with `rest_days`, matched `CommitmentCompletionPct` to confirmed commitments, and used real completion hours for intra-day cumulative buckets.
+  - Fixed `PersonalRecordService` to count Stopwatch sessions (`longest_focus_min`, `lowest_distraction_freq` + Timeline), ignore `is_emergency_pause = 1` days in `most_comeback_week`, and evaluate `most_tasks_week` in local calendar boundaries.
+- **Logs & Boards Polish**: Computed `LogsPage` `(X mins)` from displayed local minute endpoints; added `Study` + `Break` columns to `PomodoroPage` Recent Sessions; prevented `BoardsPage` from overwriting `completed_at` when editing already-completed tasks.

@@ -143,9 +143,17 @@ void LogsPage::refresh() {
         const QDateTime endDt = timeutil::fromUtcIso(endUtc).toLocalTime();
         const QString sStr = startDt.isValid() ? QLocale::c().toString(startDt.time(), QStringLiteral("hh:mm AP")) : QStringLiteral("--");
         const QString eStr = endDt.isValid() ? QLocale::c().toString(endDt.time(), QStringLiteral("hh:mm AP")) : QStringLiteral("--");
-        const qint64 spanSec = (startDt.isValid() && endDt.isValid() && endDt >= startDt)
-            ? startDt.secsTo(endDt)
-            : static_cast<qint64>(fallbackSec);
+        qint64 spanSec = static_cast<qint64>(fallbackSec);
+        if (startDt.isValid() && endDt.isValid() && endDt >= startDt) {
+            spanSec = startDt.secsTo(endDt);
+            if (spanSec >= 60) {
+                const qint64 endpointMins = startDt.date().daysTo(endDt.date()) * 1440
+                    + ((endDt.time().hour() * 60 + endDt.time().minute()) - (startDt.time().hour() * 60 + startDt.time().minute()));
+                if (endpointMins >= 1) {
+                    spanSec = endpointMins * 60;
+                }
+            }
+        }
         return QStringLiteral("%1 - %2 (%3)").arg(sStr, eStr, formatSpanParen(spanSec));
     };
 

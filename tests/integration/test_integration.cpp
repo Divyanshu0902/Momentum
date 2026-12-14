@@ -137,6 +137,20 @@ private slots:
         QVERIFY(!breakLbl->text().startsWith(QLatin1String("BRK")));
         auto* toFullBtn = fw->findChild<QPushButton*>(QStringLiteral("CompactToFullBtn"));
         QVERIFY(toFullBtn != nullptr && !toFullBtn->isHidden());
+
+        // Regression test: crossing 1 hour (01:00:00) on Study AND Break timers must expand Compact widget width cleanly
+        const int baseCompactW = fw->width();
+        app.timer().advanceActiveTimeForTesting(61 * 60 * 1000LL);
+        QApplication::processEvents();
+        QVERIFY(fw->width() > baseCompactW);
+        const int studyHrCompactW = fw->width();
+        app.timer().pause();
+        app.timer().advanceBreakTimeForTesting(62 * 60 * 1000LL);
+        QApplication::processEvents();
+        QCOMPARE(breakLbl->text(), QStringLiteral("01:02:00"));
+        QVERIFY(fw->width() > studyHrCompactW);
+        app.timer().resume();
+
         toFullBtn->click();
         QCOMPARE(fw->widgetState(), FloatingWidgetState::Full);
 

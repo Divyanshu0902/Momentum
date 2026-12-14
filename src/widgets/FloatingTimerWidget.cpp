@@ -133,8 +133,11 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     m_stopResetBtn = new QPushButton(QStringLiteral("Reset"));
     m_stopResetBtn->setMinimumHeight(30);
     connect(m_stopResetBtn, &QPushButton::clicked, this, [this]() {
-        if (m_app.timer().mode() == TimerMode::Stopwatch && m_app.timer().runStatus() != TimerRunStatus::Idle) {
+        const auto& tm = m_app.timer();
+        if (tm.mode() == TimerMode::Stopwatch && tm.runStatus() != TimerRunStatus::Idle) {
             m_app.timer().stopStopwatchAndSave();
+        } else if (tm.mode() == TimerMode::Pomodoro && tm.runStatus() != TimerRunStatus::Idle && tm.pomodoroPhase() == PomodoroPhase::Focus) {
+            m_app.timer().terminatePomodoroEarly(false);
         } else {
             m_app.timer().reset();
         }
@@ -572,6 +575,7 @@ void FloatingTimerWidget::syncFromEngine() {
 
     m_clockLabel->setText(clockStr);
     m_compactClockLabel->setText(clockStr);
+    m_compactClockLabel->updateGeometry();
 
     const bool modeSwitched = (isPomo != m_ctrlIsPomo);
     if (modeSwitched) {
@@ -605,6 +609,7 @@ void FloatingTimerWidget::syncFromEngine() {
         m_fullSwStudyClock->setText(clockStr);
         m_fullSwBreakClock->setText(breakStr);
         m_compactBreakClockLabel->setText(breakStr);
+        m_compactBreakClockLabel->updateGeometry();
 
         const bool studyActive = (st == TimerRunStatus::Running);
         const bool breakActive = (st == TimerRunStatus::Paused);
@@ -646,9 +651,29 @@ void FloatingTimerWidget::syncFromEngine() {
         m_compactPlayPauseBtn->setToolTip(QStringLiteral("Start Timer"));
     }
 
-    m_stopResetBtn->setText((!isPomo && st != TimerRunStatus::Idle) ? QStringLiteral("Stop") : QStringLiteral("Reset"));
+    if (!isPomo && st != TimerRunStatus::Idle) {
+        m_stopResetBtn->setText(QStringLiteral("Stop"));
+    } else if (isPomo && st != TimerRunStatus::Idle && tm.pomodoroPhase() == PomodoroPhase::Focus) {
+        m_stopResetBtn->setText(QStringLiteral("End Early"));
+    } else {
+        m_stopResetBtn->setText(QStringLiteral("Reset"));
+    }
     m_modeToggleBtn->setText(isPomo ? QStringLiteral("Stopwatch") : QStringLiteral("Pomodoro"));
     m_modeToggleBtn->setEnabled(st == TimerRunStatus::Idle);
+
+    // Dynamically expand or shrink Compact / Full widget whenever text width crosses MM:SS <-> HH:MM:SS
+    if (m_state == FloatingWidgetState::Compact) {
+        if (m_compactContainer->layout()) m_compactContainer->layout()->activate();
+        if (m_compactContainer->sizeHint() != size()) {
+            resizeToFitContent();
+        }
+    } else if (m_state == FloatingWidgetState::Full) {
+        if (m_fullContainer->layout()) m_fullContainer->layout()->activate();
+        const int desiredH = m_fullContainer->sizeHint().height();
+        if (desiredH != height()) {
+            resizeToFitContent();
+        }
+    }
 
     const QString taskTitle = tm.activeTaskTitle();
     m_taskLabel->setText(QStringLiteral("Task: %1").arg(taskTitle.isEmpty() ? QStringLiteral("Free Study") : taskTitle));

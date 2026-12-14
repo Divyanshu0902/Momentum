@@ -191,8 +191,8 @@ PomodoroPage::PomodoroPage(ApplicationController& app, QWidget* parent)
     hl->setContentsMargins(16, 14, 16, 14);
     auto* hTitle = new QLabel(QStringLiteral("Recent Focus & Study Sessions"));
     hTitle->setObjectName(QStringLiteral("CardTitle"));
-    m_historyTable = new QTableWidget(0, 4);
-    m_historyTable->setHorizontalHeaderLabels({QStringLiteral("Type"), QStringLiteral("Task / Notes"), QStringLiteral("Duration"), QStringLiteral("When")});
+    m_historyTable = new QTableWidget(0, 5);
+    m_historyTable->setHorizontalHeaderLabels({QStringLiteral("Type"), QStringLiteral("Task / Notes"), QStringLiteral("Study"), QStringLiteral("Break"), QStringLiteral("When")});
     m_historyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_historyTable->verticalHeader()->setVisible(false);
     m_historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -285,22 +285,23 @@ void PomodoroPage::refresh() {
     const auto focusList = m_app.sessions().listRecentFocusSessions(10);
     const auto studyList = m_app.sessions().listRecentStudySessions(10);
 
-    struct Row { QString type; QString desc; int sec; QString whenUtc; };
+    struct Row { QString type; QString desc; int studySec; int breakSec; QString whenUtc; };
     QList<Row> combined;
     for (const auto& f : focusList) {
-        QString label = (f.mode == QLatin1String("focus")) ? QStringLiteral("Pomodoro") : QStringLiteral("Break");
+        const bool isBrk = (f.mode != QLatin1String("focus"));
+        QString label = !isBrk ? QStringLiteral("Pomodoro") : QStringLiteral("Break");
         if (f.status == QLatin1String("terminated_early") || f.status == QLatin1String("emergency_override")) {
             label += QStringLiteral(" (Early)");
         }
         QString desc = f.taskTitle.isEmpty() ? f.notes : f.taskTitle;
         if (desc.isEmpty()) desc = QStringLiteral("Free session");
-        combined.append({label, desc, f.actualSeconds, f.endedAtUtc});
+        combined.append({label, desc, isBrk ? 0 : f.actualSeconds, isBrk ? f.actualSeconds : 0, f.endedAtUtc});
     }
     for (const auto& s : studyList) {
         QString label = s.isManual ? QStringLiteral("Manual Log") : QStringLiteral("Stopwatch");
         QString desc = s.taskTitle.isEmpty() ? s.description : s.taskTitle;
         if (desc.isEmpty()) desc = QStringLiteral("Study session");
-        combined.append({label, desc, s.actualSeconds, s.endedAtUtc});
+        combined.append({label, desc, s.actualSeconds, s.breakSeconds, s.endedAtUtc});
     }
     std::sort(combined.begin(), combined.end(), [](const Row& a, const Row& b) {
         return a.whenUtc > b.whenUtc;
@@ -311,8 +312,9 @@ void PomodoroPage::refresh() {
     for (int i = 0; i < maxRows; ++i) {
         m_historyTable->setItem(i, 0, new QTableWidgetItem(combined[i].type));
         m_historyTable->setItem(i, 1, new QTableWidgetItem(combined[i].desc));
-        m_historyTable->setItem(i, 2, new QTableWidgetItem(timeutil::formatDurationHuman(combined[i].sec)));
-        m_historyTable->setItem(i, 3, new QTableWidgetItem(timeutil::utcIsoToLocalDisplay(combined[i].whenUtc, QStringLiteral("MM-dd hh:mm AP"))));
+        m_historyTable->setItem(i, 2, new QTableWidgetItem(combined[i].studySec > 0 ? timeutil::formatDurationHuman(combined[i].studySec) : QStringLiteral("0m")));
+        m_historyTable->setItem(i, 3, new QTableWidgetItem(combined[i].breakSec > 0 ? timeutil::formatDurationHuman(combined[i].breakSec) : QStringLiteral("0m")));
+        m_historyTable->setItem(i, 4, new QTableWidgetItem(timeutil::utcIsoToLocalDisplay(combined[i].whenUtc, QStringLiteral("MM-dd hh:mm AP"))));
     }
 
     updateTimerVisuals();

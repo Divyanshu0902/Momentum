@@ -1,5 +1,5 @@
 #define MyAppName "Momentum"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "Momentum"
 #define MyAppExeName "Momentum.exe"
 
@@ -17,7 +17,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
-OutputBaseFilename=Momentum-Setup-1.1.0-x64
+OutputBaseFilename=Momentum-Setup-1.1.1-x64
+AppMutex=MomentumSingleInstanceMutex
+CloseApplications=force
+RestartApplications=no
 SetupIconFile=..\resources\icons\momentum.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64

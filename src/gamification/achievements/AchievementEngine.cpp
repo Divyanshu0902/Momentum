@@ -202,13 +202,41 @@ QList<Achievement> AchievementEngine::evaluateAll(const QDate& referenceDate) {
         }
     }
 
-    // Check streak milestone codes (in case streak engine unlocked via evaluateDate without AchievementEngine reward dispatch)
-    const int longest = m_repo.longestHistoricalStreak();
+    // Check streak milestone codes (grant reward/timeline/toast even if StreakEngine already unlocked the DB row)
+    const int longest = qMax(m_repo.longestHistoricalStreak(), m_repo.listStreakRecords(1).isEmpty() ? 0 : m_repo.listStreakRecords(1).first().streakCount);
     const int thresholds[] = {3, 7, 14, 21, 30, 60, 90, 180, 365};
     const char* codes[] = {"streak_3", "streak_7", "streak_14", "streak_21", "streak_30", "streak_60", "streak_90", "streak_180", "streak_365"};
     for (int i = 0; i < 9; ++i) {
         if (longest >= thresholds[i]) {
-            tryUnlock(QString::fromUtf8(codes[i]), catalog, newlyUnlocked);
+            const QString code = QString::fromUtf8(codes[i]);
+            if (!m_repo.isAchievementUnlocked(code)) {
+                tryUnlock(code, catalog, newlyUnlocked);
+            } else if (!m_repo.hasProcessedEvent(QStringLiteral("ach_reward_%1").arg(code))) {
+                for (auto a : catalog) {
+                    if (a.code == code) {
+                        a.unlocked = true;
+                        a.unlockedAtUtc = timeutil::nowUtcIso();
+                        m_gamification.awardEvent(QStringLiteral("ach_reward_%1").arg(code),
+                                                  QStringLiteral("achievement_unlocked"),
+                                                  a.mpReward,
+                                                  a.xpReward,
+                                                  QStringLiteral("Achievement unlocked: %1").arg(a.name),
+                                                  QStringLiteral("achievement"),
+                                                  0,
+                                                  QString(),
+                                                  true);
+                        TimelineEvent tev;
+                        tev.eventKey = QStringLiteral("timeline_ach_%1").arg(code);
+                        tev.category = QStringLiteral("Streaks");
+                        tev.title = QStringLiteral("Achievement: %1").arg(a.name);
+                        tev.description = a.description;
+                        m_progression.insertTimelineEvent(tev);
+                        newlyUnlocked.append(a);
+                        emit achievementUnlocked(a);
+                        break;
+                    }
+                }
+            }
         }
     }
 
