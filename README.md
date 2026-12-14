@@ -18,12 +18,8 @@
 <p align="center">
   <a href="https://github.com/Divyanshu0902/Momentum/releases/download/v1.1.1/Momentum-Setup-1.1.1-x64.exe"><b>Download Windows x64 Installer (v1.1.1)</b></a> ·
   <a href="https://github.com/Divyanshu0902/Momentum/releases/latest">Release Notes</a> ·
-  <a href="https://github.com/Divyanshu0902/Momentum/releases">All Releases</a> ·
   <a href="#quick-build-windows-11-x64">Build From Source</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/DATABASE_SCHEMA.md">Schema</a> ·
-  <a href="docs/GAMIFICATION_SPEC.md">Gamification</a> ·
-  <a href="docs/DEVELOPMENT_LOG.md">Changelog</a>
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
 ---
