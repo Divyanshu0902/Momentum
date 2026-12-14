@@ -13,7 +13,6 @@
   <img src="https://img.shields.io/badge/Qt-6.8%20Widgets-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="Qt 6.8" />
   <img src="https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Privacy-100%25%20Local--First-171717?style=for-the-badge" alt="Local-First" />
 </p>
 
 <p align="center">
