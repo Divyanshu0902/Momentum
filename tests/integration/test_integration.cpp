@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QLabel>
+#include <QPushButton>
 #include <QTemporaryDir>
 
 #include "core/ApplicationController.h"
@@ -129,16 +130,13 @@ private slots:
         fw->show();
         QCOMPARE(app.timer().runStatus(), TimerRunStatus::Running);
         fw->setWidgetState(FloatingWidgetState::Compact);
-        const auto compactLabels = fw->findChildren<QLabel*>();
-        bool hasBreakLabel = false;
-        for (QLabel* lbl : compactLabels) {
-            if (lbl->text().startsWith(QLatin1String("BRK ")) && !lbl->isHidden()) {
-                hasBreakLabel = true;
-                break;
-            }
-        }
-        QVERIFY(hasBreakLabel);
-        fw->setWidgetState(FloatingWidgetState::Full);
+        auto* breakLbl = fw->findChild<QLabel*>(QStringLiteral("CompactBreakClock"));
+        QVERIFY(breakLbl != nullptr && !breakLbl->isHidden());
+        QVERIFY(!breakLbl->text().startsWith(QLatin1String("BRK")));
+        auto* toFullBtn = fw->findChild<QPushButton*>(QStringLiteral("CompactToFullBtn"));
+        QVERIFY(toFullBtn != nullptr && !toFullBtn->isHidden());
+        toFullBtn->click();
+        QCOMPARE(fw->widgetState(), FloatingWidgetState::Full);
 
         fw->close(); // hides widget
         QVERIFY(!fw->isVisible());

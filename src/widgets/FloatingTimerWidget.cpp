@@ -325,8 +325,9 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     m_compactPlayPauseBtn->setToolTip(QStringLiteral("Start / Pause Timer"));
     connect(m_compactPlayPauseBtn, &QPushButton::clicked, this, toggleRunPause);
 
-    m_compactBreakClockLabel = new QLabel(QStringLiteral("BRK 00:00"));
-    m_compactBreakClockLabel->setStyleSheet(QStringLiteral("color: #888888; font-weight: 700; font-size: 11px; background: transparent;"));
+    m_compactBreakClockLabel = new QLabel(QStringLiteral("00:00"));
+    m_compactBreakClockLabel->setObjectName(QStringLiteral("CompactBreakClock"));
+    m_compactBreakClockLabel->setStyleSheet(QStringLiteral("color: #A5A5A5; font-weight: 700; font-size: 12px; background: transparent;"));
     m_compactBreakClockLabel->setToolTip(QStringLiteral("Break Timer (runs automatically while paused)"));
     m_compactBreakClockLabel->setVisible(false);
 
@@ -337,6 +338,17 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     m_compactDistractionBtn->setFixedSize(20, 20);
     m_compactDistractionBtn->setToolTip(QStringLiteral("Log Distraction"));
     connect(m_compactDistractionBtn, &QPushButton::clicked, this, &FloatingTimerWidget::captureDistractionRequested);
+
+    m_compactToFullBtn = new QPushButton();
+    m_compactToFullBtn->setObjectName(QStringLiteral("CompactToFullBtn"));
+    m_compactToFullBtn->setStyleSheet(compactBtnStyle);
+    m_compactToFullBtn->setIcon(theme::makeVectorIcon(theme::VectorIconKind::ExpandWindow, theme::textPrimary(), 10));
+    m_compactToFullBtn->setIconSize(QSize(10, 10));
+    m_compactToFullBtn->setFixedSize(20, 20);
+    m_compactToFullBtn->setToolTip(QStringLiteral("Expand to Full Widget"));
+    connect(m_compactToFullBtn, &QPushButton::clicked, this, [this]() {
+        setWidgetState(FloatingWidgetState::Full);
+    });
 
     m_compactToIconBtn = new QPushButton();
     m_compactToIconBtn->setStyleSheet(compactBtnStyle);
@@ -352,6 +364,7 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     compactRow->addWidget(m_compactPlayPauseBtn);
     compactRow->addWidget(m_compactBreakClockLabel);
     compactRow->addWidget(m_compactDistractionBtn);
+    compactRow->addWidget(m_compactToFullBtn);
     compactRow->addWidget(m_compactToIconBtn);
     outerLayout->addWidget(m_compactContainer);
 
@@ -591,7 +604,7 @@ void FloatingTimerWidget::syncFromEngine() {
         const QString breakStr = timeutil::formatSecondsClock(tm.stopwatchBreakSeconds());
         m_fullSwStudyClock->setText(clockStr);
         m_fullSwBreakClock->setText(breakStr);
-        m_compactBreakClockLabel->setText(QStringLiteral("BRK %1").arg(breakStr));
+        m_compactBreakClockLabel->setText(breakStr);
 
         const bool studyActive = (st == TimerRunStatus::Running);
         const bool breakActive = (st == TimerRunStatus::Paused);
@@ -599,22 +612,22 @@ void FloatingTimerWidget::syncFromEngine() {
             ? QStringLiteral("QFrame { background-color: #261C12; border: 1px solid #F49A45; border-radius: 7px; }")
             : QStringLiteral("QFrame { background-color: #1F1F1F; border: 1px solid #303030; border-radius: 7px; }"));
         m_fullSwStudyClock->setStyleSheet(studyActive
-            ? QStringLiteral("color: #F49A45; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+            ? QStringLiteral("color: #F4F4F4; font-size: 13px; font-weight: 700; border: none; background: transparent;")
             : QStringLiteral("color: #B0B0B0; font-size: 13px; font-weight: 700; border: none; background: transparent;"));
 
         m_fullSwBreakChip->setStyleSheet(breakActive
-            ? QStringLiteral("QFrame { background-color: #14241C; border: 1px solid #65B98A; border-radius: 7px; }")
+            ? QStringLiteral("QFrame { background-color: #252525; border: 1px solid #7A7A7A; border-radius: 7px; }")
             : QStringLiteral("QFrame { background-color: #1F1F1F; border: 1px solid #303030; border-radius: 7px; }"));
         m_fullSwBreakClock->setStyleSheet(breakActive
-            ? QStringLiteral("color: #65B98A; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+            ? QStringLiteral("color: #F4F4F4; font-size: 13px; font-weight: 700; border: none; background: transparent;")
             : QStringLiteral("color: #888888; font-size: 13px; font-weight: 700; border: none; background: transparent;"));
 
         m_compactClockLabel->setStyleSheet(studyActive
-            ? QStringLiteral("color: #F49A45; font-weight: 700; font-size: 12px; background: transparent;")
-            : QStringLiteral("color: #C8C8C8; font-weight: 700; font-size: 12px; background: transparent;"));
+            ? QStringLiteral("color: #F4F4F4; font-weight: 700; font-size: 12px; background: transparent;")
+            : QStringLiteral("color: #A5A5A5; font-weight: 700; font-size: 12px; background: transparent;"));
         m_compactBreakClockLabel->setStyleSheet(breakActive
-            ? QStringLiteral("color: #65B98A; font-weight: 700; font-size: 11px; background: transparent;")
-            : QStringLiteral("color: #7D7D7D; font-weight: 700; font-size: 11px; background: transparent;"));
+            ? QStringLiteral("color: #F4F4F4; font-weight: 700; font-size: 12px; background: transparent;")
+            : QStringLiteral("color: #888888; font-weight: 700; font-size: 12px; background: transparent;"));
     } else {
         m_compactClockLabel->setStyleSheet(QStringLiteral("color: #F4F4F4; font-weight: 700; font-size: 12px; background: transparent;"));
     }

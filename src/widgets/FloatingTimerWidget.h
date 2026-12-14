@@ -98,12 +98,13 @@ private:
     QSpinBox* m_shortBreakSpin = nullptr;
     QSpinBox* m_longBreakSpin = nullptr;
 
-    // State 1: First minimization (live timer + play/pause + [break clock in stopwatch] + distraction logger + collapse-to-icon button)
+    // State 1: First minimization (live timer + play/pause + [break clock in stopwatch] + distraction logger + expand-to-full + collapse-to-icon buttons)
     QWidget* m_compactContainer = nullptr;
     QLabel* m_compactClockLabel = nullptr;
     QPushButton* m_compactPlayPauseBtn = nullptr;
     QLabel* m_compactBreakClockLabel = nullptr;
     QPushButton* m_compactDistractionBtn = nullptr;
+    QPushButton* m_compactToFullBtn = nullptr;
     QPushButton* m_compactToIconBtn = nullptr;
 };
 

@@ -774,10 +774,10 @@ void DashboardPage::updateLiveTimer() {
             : QStringLiteral("color:#B5B5B5; font-size:14px; font-weight:700; border:none; background:transparent;"));
 
         m_swBreakChip->setStyleSheet(isPaused
-            ? QStringLiteral("QFrame { background:#14241C; border:1px solid #65B98A; border-radius:8px; }")
+            ? QStringLiteral("QFrame { background:#252525; border:1px solid #7A7A7A; border-radius:8px; }")
             : QStringLiteral("QFrame { background:#181818; border:1px solid #303030; border-radius:8px; }"));
         m_swBreakClock->setStyleSheet(isPaused
-            ? QStringLiteral("color:#65B98A; font-size:14px; font-weight:700; border:none; background:transparent;")
+            ? QStringLiteral("color:#F4F4F4; font-size:14px; font-weight:700; border:none; background:transparent;")
             : QStringLiteral("color:#888888; font-size:14px; font-weight:700; border:none; background:transparent;"));
     }
 
