@@ -16,6 +16,27 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local--First-171717?style=for-the-badge" alt="Local-First" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/Divyanshu0902/Momentum/releases/download/v1.1.1/Momentum-Setup-1.1.1-x64.exe">
+    <img src="https://img.shields.io/badge/Download_Windows_Installer-v1.1.1_(.exe)-F49A45?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Windows x64 Installer v1.1.1" />
+  </a>
+  <a href="https://github.com/Divyanshu0902/Momentum/releases/latest">
+    <img src="https://img.shields.io/badge/Release_Notes-v1.1.1-222222?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
+  </a>
+  <a href="#quick-build-windows-11-x64">
+    <img src="https://img.shields.io/badge/Build_From_Source-CMake-222222?style=for-the-badge&logo=cmake&logoColor=white" alt="Build From Source" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Divyanshu0902/Momentum/releases/download/v1.1.1/Momentum-Setup-1.1.1-x64.exe">Direct Installer (.exe)</a> ·
+  <a href="https://github.com/Divyanshu0902/Momentum/releases">All Releases</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/DATABASE_SCHEMA.md">Schema</a> ·
+  <a href="docs/GAMIFICATION_SPEC.md">Gamification</a> ·
+  <a href="docs/DEVELOPMENT_LOG.md">Changelog</a>
+</p>
+
 ---
 
 ## Visual Tour
