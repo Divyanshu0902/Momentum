@@ -1,0 +1,250 @@
+#include "LogsPage.h"
+#include "../../core/Theme.h"
+#include "../../utils/TimeUtils.h"
+
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace momentum {
+
+LogsPage::LogsPage(ApplicationController& app, QWidget* parent)
+    : QWidget(parent), m_app(app) {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(8, 8, 8, 8);
+    root->setSpacing(12);
+
+    auto* header = new QHBoxLayout();
+    auto* title = new QLabel(QStringLiteral("Logs"));
+    title->setObjectName(QStringLiteral("SectionTitle"));
+    auto* sub = new QLabel(QStringLiteral("Chronological session history across Pomodoro and Stopwatch timers"));
+    sub->setObjectName(QStringLiteral("SecondaryText"));
+
+    auto* manualBtn = new QPushButton(QStringLiteral("+ Log Manual Study"));
+    manualBtn->setObjectName(QStringLiteral("PrimaryButton"));
+    connect(manualBtn, &QPushButton::clicked, this, &LogsPage::openManualEntryDialog);
+
+    header->addWidget(title);
+    header->addSpacing(12);
+    header->addWidget(sub, 0, Qt::AlignVCenter);
+    header->addStretch();
+    header->addWidget(manualBtn);
+    root->addLayout(header);
+
+    // Extensible Logs container (currently Session Logs; ready for additional log tabs later)
+    auto* tabs = new QTabWidget(this);
+
+    auto* sessionTab = new QWidget();
+    auto* sessLay = new QVBoxLayout(sessionTab);
+    sessLay->setContentsMargins(12, 12, 12, 12);
+    sessLay->setSpacing(10);
+
+    // Filter toolbar
+    auto* filterRow = new QHBoxLayout();
+    filterRow->setSpacing(10);
+
+    m_typeFilter = new QComboBox();
+    m_typeFilter->addItems({
+        QStringLiteral("All Sessions"),
+        QStringLiteral("Pomodoro Focus"),
+        QStringLiteral("Breaks"),
+        QStringLiteral("Stopwatch"),
+        QStringLiteral("Manual Entries")
+    });
+    connect(m_typeFilter, &QComboBox::currentTextChanged, this, &LogsPage::refresh);
+
+    m_searchInput = new QLineEdit();
+    m_searchInput->setPlaceholderText(QStringLiteral("Search by task or notes..."));
+    connect(m_searchInput, &QLineEdit::textChanged, this, &LogsPage::refresh);
+
+    m_summaryLabel = new QLabel();
+    m_summaryLabel->setObjectName(QStringLiteral("SecondaryText"));
+
+    filterRow->addWidget(m_typeFilter);
+    filterRow->addWidget(m_searchInput, 1);
+    filterRow->addWidget(m_summaryLabel);
+    sessLay->addLayout(filterRow);
+
+    m_sessionsTable = new QTableWidget(0, 7);
+    m_sessionsTable->setHorizontalHeaderLabels({
+        QStringLiteral("Date"),
+        QStringLiteral("Started"),
+        QStringLiteral("Ended"),
+        QStringLiteral("Timer Type"),
+        QStringLiteral("Task"),
+        QStringLiteral("Duration"),
+        QStringLiteral("Status / Notes")
+    });
+    m_sessionsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    m_sessionsTable->horizontalHeader()->setStretchLastSection(true);
+    m_sessionsTable->setColumnWidth(0, 95);
+    m_sessionsTable->setColumnWidth(1, 88);
+    m_sessionsTable->setColumnWidth(2, 88);
+    m_sessionsTable->setColumnWidth(3, 130);
+    m_sessionsTable->setColumnWidth(4, 210);
+    m_sessionsTable->setColumnWidth(5, 90);
+    m_sessionsTable->verticalHeader()->setVisible(false);
+    m_sessionsTable->setAlternatingRowColors(true);
+    m_sessionsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_sessionsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    sessLay->addWidget(m_sessionsTable, 1);
+
+    tabs->addTab(sessionTab, QStringLiteral("Session Logs"));
+    root->addWidget(tabs, 1);
+
+    connect(&m_app, &ApplicationController::dataChanged, this, &LogsPage::refresh);
+    refresh();
+}
+
+void LogsPage::refresh() {
+    struct LogRow {
+        QString localDate;
+        QString startLocal;
+        QString endLocal;
+        QString timerType;
+        QString categoryKey;
+        QString taskName;
+        int actualSeconds;
+        QString statusNotes;
+        QString sortUtc;
+        bool isBreak;
+    };
+
+    QList<LogRow> rows;
+    const auto focusList = m_app.sessions().listRecentFocusSessions(500);
+    for (const auto& f : focusList) {
+        LogRow r;
+        r.localDate = f.localDate;
+        r.startLocal = timeutil::utcIsoToLocalDisplay(f.startedAtUtc, QStringLiteral("hh:mm AP"));
+        r.endLocal = timeutil::utcIsoToLocalDisplay(f.endedAtUtc, QStringLiteral("hh:mm AP"));
+        r.isBreak = (f.mode != QLatin1String("focus"));
+        if (f.mode == QLatin1String("focus")) {
+            r.timerType = QStringLiteral("Pomodoro Focus");
+            r.categoryKey = QStringLiteral("Pomodoro Focus");
+        } else if (f.mode == QLatin1String("short_break")) {
+            r.timerType = QStringLiteral("Short Break");
+            r.categoryKey = QStringLiteral("Breaks");
+        } else {
+            r.timerType = QStringLiteral("Long Break");
+            r.categoryKey = QStringLiteral("Breaks");
+        }
+        r.taskName = r.isBreak ? QStringLiteral("—") : (f.taskTitle.isEmpty() ? QStringLiteral("Free Study") : f.taskTitle);
+        r.actualSeconds = f.actualSeconds;
+
+        QString stText = QStringLiteral("Completed");
+        if (f.status == QLatin1String("task_switched")) stText = QStringLiteral("Task Switched");
+        else if (f.status == QLatin1String("terminated_early")) stText = QStringLiteral("Ended Early");
+        else if (f.status == QLatin1String("emergency_override")) stText = QStringLiteral("Emergency Override");
+        r.statusNotes = f.notes.trimmed().isEmpty() ? stText : QStringLiteral("%1 — %2").arg(stText, f.notes.trimmed());
+        r.sortUtc = f.endedAtUtc;
+        rows.append(r);
+    }
+
+    const auto studyList = m_app.sessions().listRecentStudySessions(500);
+    for (const auto& s : studyList) {
+        LogRow r;
+        r.localDate = s.localDate;
+        r.startLocal = timeutil::utcIsoToLocalDisplay(s.startedAtUtc, QStringLiteral("hh:mm AP"));
+        r.endLocal = timeutil::utcIsoToLocalDisplay(s.endedAtUtc, QStringLiteral("hh:mm AP"));
+        r.isBreak = false;
+        r.timerType = s.isManual ? QStringLiteral("Manual Entry") : QStringLiteral("Stopwatch");
+        r.categoryKey = s.isManual ? QStringLiteral("Manual Entries") : QStringLiteral("Stopwatch");
+        r.taskName = s.taskTitle.isEmpty() ? QStringLiteral("Free Study") : s.taskTitle;
+        r.actualSeconds = s.actualSeconds;
+        r.statusNotes = s.description.trimmed().isEmpty() ? QStringLiteral("Recorded") : s.description.trimmed();
+        r.sortUtc = s.endedAtUtc;
+        rows.append(r);
+    }
+
+    std::sort(rows.begin(), rows.end(), [](const LogRow& a, const LogRow& b) {
+        return a.sortUtc > b.sortUtc;
+    });
+
+    const QString filterType = m_typeFilter->currentText();
+    const QString search = m_searchInput->text().trimmed();
+
+    QList<LogRow> filtered;
+    qint64 totalStudySec = 0;
+    for (const auto& r : rows) {
+        if (filterType != QLatin1String("All Sessions") && r.categoryKey != filterType) {
+            continue;
+        }
+        if (!search.isEmpty()) {
+            const bool match = r.taskName.contains(search, Qt::CaseInsensitive)
+                || r.statusNotes.contains(search, Qt::CaseInsensitive)
+                || r.timerType.contains(search, Qt::CaseInsensitive)
+                || r.localDate.contains(search, Qt::CaseInsensitive);
+            if (!match) continue;
+        }
+        filtered.append(r);
+        if (!r.isBreak) totalStudySec += r.actualSeconds;
+    }
+
+    m_summaryLabel->setText(QStringLiteral("%1 %2 · %3 active study")
+        .arg(filtered.size())
+        .arg(filtered.size() == 1 ? QStringLiteral("session") : QStringLiteral("sessions"))
+        .arg(timeutil::formatDurationHuman(totalStudySec)));
+
+    m_sessionsTable->setRowCount(filtered.size());
+    for (int i = 0; i < filtered.size(); ++i) {
+        const auto& r = filtered[i];
+        m_sessionsTable->setItem(i, 0, new QTableWidgetItem(r.localDate));
+        m_sessionsTable->setItem(i, 1, new QTableWidgetItem(r.startLocal));
+        m_sessionsTable->setItem(i, 2, new QTableWidgetItem(r.endLocal));
+        m_sessionsTable->setItem(i, 3, new QTableWidgetItem(r.timerType));
+        m_sessionsTable->setItem(i, 4, new QTableWidgetItem(r.taskName));
+        m_sessionsTable->setItem(i, 5, new QTableWidgetItem(timeutil::formatDurationHuman(r.actualSeconds)));
+        m_sessionsTable->setItem(i, 6, new QTableWidgetItem(r.statusNotes));
+    }
+}
+
+void LogsPage::openManualEntryDialog() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Log Manual Study Session"));
+    theme::applyDarkTitleBar(&dlg);
+    auto* lay = new QFormLayout(&dlg);
+
+    auto* taskBox = new QComboBox();
+    taskBox->addItem(QStringLiteral("No Task Linked"), 0);
+    for (const auto& t : m_app.tasks().listActiveTasks()) {
+        taskBox->addItem(t.title, t.id);
+    }
+
+    auto* minSpin = new QSpinBox();
+    minSpin->setRange(1, 600);
+    minSpin->setValue(30);
+    minSpin->setSuffix(QStringLiteral(" min"));
+
+    auto* descEdit = new QLineEdit();
+    descEdit->setPlaceholderText(QStringLiteral("What did you study? (Marked as manual entry)"));
+
+    lay->addRow(QStringLiteral("Task:"), taskBox);
+    lay->addRow(QStringLiteral("Duration:"), minSpin);
+    lay->addRow(QStringLiteral("Description:"), descEdit);
+
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addRow(btns);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        m_app.timer().recordManualStudySession(taskBox->currentData().toLongLong(),
+                                               minSpin->value(),
+                                               descEdit->text());
+        refresh();
+    }
+}
+
+} // namespace momentum

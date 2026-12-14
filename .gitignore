@@ -1,0 +1,9 @@
+build/
+dist/
+*.user
+*.suo
+*.pdb
+*.log
+.vs/
+.vscode/
+CMakeUserPresets.json

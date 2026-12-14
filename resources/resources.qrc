@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/momentum.png</file>
+        <file>icons/momentum.svg</file>
+    </qresource>
+</RCC>

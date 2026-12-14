@@ -1,0 +1,85 @@
+Momentum has been autonomously designed, implemented in native C++20 / Qt 6, tested, compiled in Release x64, and packaged into a Windows 11 installer.
+
+1. Implemented & Functional Features
+Native Windows 11 Desktop UI & Theme (Theme.cpp, MainWindow.cpp):
+Deep black (#080808), dark charcoal (#171717), and warm orange (#F49A45) design system with Windows DWM dark titlebar integration.
+Rounded segmented navigation bar with Dashboard (default launch view) and the 5 primary destinations: Boards, Pomodoro, Analytics, Rewards, and Settings, plus persistent HUD (Streak, Level/XP, MP balance, Mini Timer toggle, North Star shortcut).
+Task & Daily Commitment Management (TaskRepository.cpp, CommitmentRepository.cpp, BoardsPage.cpp):
+Full task CRUD across To Do, In Progress, and Completed, max-3 active daily priority cap, actual focused duration tracking, task reopening, and session preservation (ON DELETE SET NULL) upon task deletion.
+Daily priority commitment contracts (max 3/day), transparent post-confirmation modification logs, Daily Review, and Weekly Review forms.
+Unified Monotonic Timer Engine & Study Milestones (TimerEngine.cpp, PomodoroPage.cpp, CircularTimerWidget.cpp):
+Single shared QElapsedTimer engine for Pomodoro (40m Focus / 10m Short Break / 20m Long Break, configurable, early termination / emergency override) and Normal Stopwatch (+ clearly marked manual study entries).
+Excludes break and paused intervals from active study duration, persists timer_state for restart recovery without duplicate sessions, and awards cumulative 30 / 60 / 90 / 120 / 180 / 240-minute milestones once per block.
+Floating Always-on-Top Widget & System Tray (FloatingTimerWidget.cpp, TrayController.cpp):
+Draggable frameless Qt::WindowStaysOnTopHint widget with Compact & Expanded states, two-way synchronization with TimerEngine, persisted screen position, and system tray menu (Show Window, Toggle Mini Timer, Start/Pause, Capture Distraction, Exit). Hiding the widget does not pause or stop an active timer.
+Distraction Inbox (SessionRepository.cpp):
+Tracking-only capture (Ctrl+Shift+D or UI button) across 6 categories (Social media, YouTube/video, Unrelated research, Random thought, Personal errand, Other) with review and dismissal.
+Gamification, Streaks, Achievements, Boss Battles, Quests & Records:
+MP & XP Engine (GamificationEngine.cpp): Separate spendable MP (configurable daily cap, non-negative clamping) and permanent XP (Beginner to Elite), anti-farming <60s protection, and SQLite transactional processed_events idempotency.
+Combined Streak Engine (StreakEngine.cpp): Evaluates >=80% confirmed commitments, >=60m active non-break study, and completed daily review in local calendar time, with scheduled rest days, emergency pauses, and 3–365 day milestones.
+Achievements & Comebacks (AchievementEngine.cpp): 27 seeded permanent achievements across 8 categories including Back on Track, The Return, Resilience, Never Gave Up, and Second Wind.
+Reward Shop & Adaptive Accountability (RewardEngine.cpp, ConsequenceEngine.cpp, RewardsPage.cpp): Atomic reward redemption with voucher codes, bounded Level 0–3 consequence escalation, corrective actions, tracking-only digital detox contracts with transparent override logging, and optional safe physical challenges.
+Boss Battles, Quests, Personal Records & Timeline (BossBattleService.cpp, QuestService.cpp, PersonalRecordService.cpp, ProgressionRepository.cpp).
+YOUR NORTH STAR & Constructive Reminders (NorthStarDialog.cpp, ReminderEngine.cpp):
+Non-blocking 7-question onboarding reflection, personal & built-in reminder library, negative-thought reframing, quiet hours, and deep-work mute option.
+Analytics & Data Management (AnalyticsEngine.cpp, SmoothAreaChartWidget.cpp, StreakCalendarWidget.cpp, SettingsPage.cpp, DatabaseManager.cpp):
+Custom QPainter smooth cubic Bezier area chart (Day/Week/Month, 4 metrics, hover tooltips, empty states), 10 real-data supporting metrics, 35-day streak calendar, CSV export, VACUUM INTO hot backup, validated restore, and confirmed reset.
+2. Compilation & Build Status
+Toolchain: CMake 4.4.5, Ninja, GCC 13.2.0 (x86_64-w64-mingw32), Qt 6.8.1 (D:\Qt\6.8.1\mingw_64), Inno Setup 6 (ISCC.exe).
+Build Result: Release x64 build (Momentum.exe + libmomentum_core.a + all 5 test executables) compiled and linked cleanly with exit code 0.
+3. Automated Test Results (CTest + Qt Test)
+
+Executed via ctest --test-dir build --output-on-failure (QT_QPA_PLATFORM=offscreen): 5/5 suites passed (100%) in 1.05s:
+
+test_database (Passed, 0.15s): Schema v1 init, PRAGMA foreign_keys = ON, transaction rollback, task deletion preserving historical sessions, backup/restore, CSV export.
+test_tasks_and_timer (Passed, 0.30s): Task CRUD & max-3 daily priority cap, Pomodoro 40m countdown, break exclusion from study time, pause time exclusion, restart recovery without duplicate sessions, 30m/60m study milestone idempotency, manual study log, distraction capture/dismissal.
+test_gamification (Passed, 0.11s): MP/XP separation, event idempotency, daily MP cap, non-negative MP clamping, anti-farming <60s check, level progression, atomic reward redemption, Level 3 consequence cap, detox emergency override logging, physical challenge safety guard, personal reminder priority & quiet hours.
+test_streaks_and_progression (Passed, 0.12s): Combined 3-factor streak qualification, <3 commitment percentage scaling, rest-day bridging, permanent achievement preservation across streak breaks, Boss Battle objective gating & Never Gave Up comeback unlock, quests, personal records.
+test_integration (Passed, 0.35s): End-to-end Pomodoro + commitment + milestone + review + streak workflow; Stopwatch + pause/resume + analytics + task duration + reward redemption workflow; MainWindow <-> FloatingTimerWidget synchronization, compact/expanded toggle, Qt::WindowStaysOnTopHint, and timer continuity when hidden.
+4. Installer Generation & Verification
+Installer Compiled: ISCC.exe compiled Momentum.iss cleanly in 17.859s (exit code 0).
+Verification Executed:
+Silent install to %TEMP%\MomentumInstallVerify (ExitCode=0).
+Launched installed Momentum.exe with an isolated PATH (C:\Windows\System32;C:\Windows, no Qt or MinGW on PATH); process stayed running cleanly over the 3s check.
+Verified SQLite database creation at C:\Users\Divyanshu\AppData\Local\Momentum\Momentum\momentum.db (plus -wal / -shm).
+Silent uninstall via unins000.exe (ExitCode=0), verified install directory cleaned (Momentum.exe removed).
+5. Exact Output Paths & Installation Instructions
+Windows Installer: Momentum-Setup-1.0.0-x64.exe (14,028,593 bytes)
+Portable Release x64 Bundle: Momentum.exe (self-contained with Qt6 DLLs, MinGW runtime DLLs, and sqldrivers/qsqlite.dll)
+Documentation: README.md, PRODUCT_SPEC.md, ARCHITECTURE.md, DATABASE_SCHEMA.md, GAMIFICATION_SPEC.md, TESTING.md, DEVELOPMENT_LOG.md
+
+Installation: Run Momentum-Setup-1.0.0-x64.exe and follow the wizard (or launch dist/portable/Momentum/Momentum.exe directly for portable use).
+
+6. Remaining Limitations
+Toolchain: MSVC is not installed on this machine; compiled with MinGW-w64 GCC 13.2.0 (x86_64-w64-mingw32) and Qt 6.8.1 mingw_64 per AGENTS.md ("MSVC where available").
+Unsigned Installer: No code-signing certificate is configured, so Momentum-Setup-1.0.0-x64.exe is unsigned and Windows SmartScreen may prompt before running on first download.
+Interactive GUI Visual Inspection: Automated tests verified UI/widget creation, signals, and flags under offscreen QPA and verified standalone binary launch, while interactive mouse/visual inspection across all tabs was not performed in a live desktop session.
+Reference Images: No reference image files were present in the repository directory, so styling was built directly from the color tokens and layout specifications in AGENTS.md.
+now tell where is the installer and how to start using it?
+1. Installer Location
+Windows Installer: Momentum-Setup-1.0.0-x64.exe (D:\Downloads\New folder\Momentum\dist\Momentum-Setup-1.0.0-x64.exe)
+Portable Version (No Install Required): Momentum.exe (D:\Downloads\New folder\Momentum\dist\portable\Momentum\Momentum.exe)
+2. How to Install & Start Using Momentum
+
+Run the Installer:
+
+Double-click Momentum-Setup-1.0.0-x64.exe in D:\Downloads\New folder\Momentum\dist\.
+If Windows SmartScreen shows a prompt (because the installer is unsigned), click More info → Run anyway.
+Follow the wizard to choose your install location, optionally add a Desktop shortcut, and leave Launch Momentum checked at the end.
+(You can also launch Momentum anytime from the Start Menu, or uninstall from Windows Installed Apps.)
+
+First-Launch Setup (YOUR NORTH STAR):
+
+On first launch, the YOUR NORTH STAR dialog opens so you can write down your personal goals, add personal reminders, or set negative-thought reframes. Everything is optional and editable anytime from the North Star button or Settings.
+
+Recommended Daily Workflow:
+
+Boards → Daily Commitments & Reviews: Add up to 3 priority commitments for today and click Confirm Contract. Add any extra tasks to the Tasks board.
+Pomodoro: Choose Pomodoro (40m Focus / 10m Break) or Normal Stopwatch, select your active task, and click Start.
+Mini Timer: Click Mini Timer in the top bar for the always-on-top floating widget (supports Compact/Expanded modes and syncs live with the main window).
+Distraction Capture: Press Ctrl+Shift+D anytime during focus to log a distraction without breaking focus.
+End of Day: Complete your Daily Review in Boards to qualify today's combined streak, then check Analytics and spend earned MP in the Rewards shop.
+
+Your Local Data:
+
+Everything is stored locally on your PC at %LOCALAPPDATA%\Momentum\Momentum\momentum.db. You can export CSVs or create backups anytime under Settings → Local SQLite Data, Backup & Export.
