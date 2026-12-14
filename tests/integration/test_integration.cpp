@@ -1,10 +1,12 @@
 #include <QtTest>
 #include <QLabel>
 #include <QPushButton>
+#include <QTableWidget>
 #include <QTemporaryDir>
 
 #include "core/ApplicationController.h"
 #include "ui/mainwindow/MainWindow.h"
+#include "ui/logs/LogsPage.h"
 #include "widgets/FloatingTimerWidget.h"
 #include "utils/TimeUtils.h"
 
@@ -144,8 +146,29 @@ private slots:
         app.timer().reset();
         app.timer().setMode(TimerMode::Pomodoro);
 
-        // Navigate across Analytics and Logs destinations cleanly
+        // Navigate across Analytics and Logs destinations cleanly & verify Logs table columns/formats
         win.navigateTo(QStringLiteral("analytics"));
+        StudySession sampleLog;
+        sampleLog.taskTitle = QStringLiteral("Linear Algebra");
+        sampleLog.actualSeconds = 600;
+        sampleLog.breakSeconds = 120;
+        sampleLog.startedAtUtc = QStringLiteral("2026-12-14T06:15:00.000Z");
+        sampleLog.endedAtUtc = QStringLiteral("2026-12-14T06:27:00.000Z");
+        sampleLog.localDate = QStringLiteral("2026-12-14");
+        QVERIFY(app.sessions().insertStudySession(sampleLog) > 0);
+        LogsPage logsPage(app);
+        auto* tbl = logsPage.findChild<QTableWidget*>();
+        QVERIFY(tbl != nullptr);
+        QCOMPARE(tbl->columnCount(), 7);
+        QCOMPARE(tbl->horizontalHeaderItem(0)->text(), QStringLiteral("Date"));
+        QCOMPARE(tbl->horizontalHeaderItem(1)->text(), QStringLiteral("Time"));
+        QCOMPARE(tbl->horizontalHeaderItem(2)->text(), QStringLiteral("Study"));
+        QCOMPARE(tbl->horizontalHeaderItem(3)->text(), QStringLiteral("Break"));
+        QCOMPARE(tbl->rowCount(), 1);
+        QCOMPARE(tbl->item(0, 0)->text(), QStringLiteral("14 Dec '26"));
+        QVERIFY(tbl->item(0, 1)->text().contains(QLatin1String(" - ")) && tbl->item(0, 1)->text().contains(QLatin1String("(12 mins)")));
+        QCOMPARE(tbl->item(0, 2)->text(), QStringLiteral("10m"));
+        QCOMPARE(tbl->item(0, 3)->text(), QStringLiteral("2m"));
         win.navigateTo(QStringLiteral("logs"));
         win.navigateTo(QStringLiteral("dashboard"));
     }

@@ -3,6 +3,8 @@
 #include "../../utils/TimeUtils.h"
 
 #include <QComboBox>
+#include <QDate>
+#include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -11,6 +13,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -80,21 +83,21 @@ LogsPage::LogsPage(ApplicationController& app, QWidget* parent)
     m_sessionsTable = new QTableWidget(0, 7);
     m_sessionsTable->setHorizontalHeaderLabels({
         QStringLiteral("Date"),
-        QStringLiteral("Started"),
-        QStringLiteral("Ended"),
+        QStringLiteral("Time"),
+        QStringLiteral("Study"),
+        QStringLiteral("Break"),
         QStringLiteral("Timer Type"),
         QStringLiteral("Task"),
-        QStringLiteral("Duration"),
         QStringLiteral("Status / Notes")
     });
     m_sessionsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     m_sessionsTable->horizontalHeader()->setStretchLastSection(true);
-    m_sessionsTable->setColumnWidth(0, 95);
-    m_sessionsTable->setColumnWidth(1, 88);
-    m_sessionsTable->setColumnWidth(2, 88);
-    m_sessionsTable->setColumnWidth(3, 130);
-    m_sessionsTable->setColumnWidth(4, 210);
-    m_sessionsTable->setColumnWidth(5, 90);
+    m_sessionsTable->setColumnWidth(0, 96);
+    m_sessionsTable->setColumnWidth(1, 235);
+    m_sessionsTable->setColumnWidth(2, 82);
+    m_sessionsTable->setColumnWidth(3, 82);
+    m_sessionsTable->setColumnWidth(4, 125);
+    m_sessionsTable->setColumnWidth(5, 200);
     m_sessionsTable->verticalHeader()->setVisible(false);
     m_sessionsTable->setAlternatingRowColors(true);
     m_sessionsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -109,14 +112,52 @@ LogsPage::LogsPage(ApplicationController& app, QWidget* parent)
 }
 
 void LogsPage::refresh() {
+    auto formatLogDate = [](const QString& isoDate) -> QString {
+        const QDate d = QDate::fromString(isoDate, Qt::ISODate);
+        if (!d.isValid()) return isoDate;
+        return QLocale::c().toString(d, QStringLiteral("d MMM ''yy"));
+    };
+
+    auto formatSpanParen = [](qint64 spanSec) -> QString {
+        if (spanSec < 0) spanSec = 0;
+        if (spanSec < 60) {
+            return QStringLiteral("%1s").arg(spanSec);
+        }
+        const qint64 totalMins = qMax<qint64>(1, qRound(static_cast<double>(spanSec) / 60.0));
+        if (totalMins < 60) {
+            return QStringLiteral("%1 %2").arg(totalMins).arg(totalMins == 1 ? QStringLiteral("min") : QStringLiteral("mins"));
+        }
+        const qint64 hrs = totalMins / 60;
+        const qint64 remMins = totalMins % 60;
+        const QString hrUnit = (hrs == 1) ? QStringLiteral("hr") : QStringLiteral("hrs");
+        if (remMins == 0) {
+            return QStringLiteral("%1 %2").arg(hrs).arg(hrUnit);
+        }
+        return QStringLiteral("%1 %2 %3 %4")
+            .arg(hrs).arg(hrUnit)
+            .arg(remMins).arg(remMins == 1 ? QStringLiteral("min") : QStringLiteral("mins"));
+    };
+
+    auto formatTimeRange = [&](const QString& startUtc, const QString& endUtc, int fallbackSec) -> QString {
+        const QDateTime startDt = timeutil::fromUtcIso(startUtc).toLocalTime();
+        const QDateTime endDt = timeutil::fromUtcIso(endUtc).toLocalTime();
+        const QString sStr = startDt.isValid() ? QLocale::c().toString(startDt.time(), QStringLiteral("hh:mm AP")) : QStringLiteral("--");
+        const QString eStr = endDt.isValid() ? QLocale::c().toString(endDt.time(), QStringLiteral("hh:mm AP")) : QStringLiteral("--");
+        const qint64 spanSec = (startDt.isValid() && endDt.isValid() && endDt >= startDt)
+            ? startDt.secsTo(endDt)
+            : static_cast<qint64>(fallbackSec);
+        return QStringLiteral("%1 - %2 (%3)").arg(sStr, eStr, formatSpanParen(spanSec));
+    };
+
     struct LogRow {
-        QString localDate;
-        QString startLocal;
-        QString endLocal;
+        QString rawDate;
+        QString displayDate;
+        QString timeRange;
         QString timerType;
         QString categoryKey;
         QString taskName;
-        int actualSeconds;
+        int studySeconds;
+        int breakSeconds;
         QString statusNotes;
         QString sortUtc;
         bool isBreak;
@@ -126,10 +167,12 @@ void LogsPage::refresh() {
     const auto focusList = m_app.sessions().listRecentFocusSessions(500);
     for (const auto& f : focusList) {
         LogRow r;
-        r.localDate = f.localDate;
-        r.startLocal = timeutil::utcIsoToLocalDisplay(f.startedAtUtc, QStringLiteral("hh:mm AP"));
-        r.endLocal = timeutil::utcIsoToLocalDisplay(f.endedAtUtc, QStringLiteral("hh:mm AP"));
+        r.rawDate = f.localDate;
+        r.displayDate = formatLogDate(f.localDate);
         r.isBreak = (f.mode != QLatin1String("focus"));
+        r.studySeconds = r.isBreak ? 0 : f.actualSeconds;
+        r.breakSeconds = r.isBreak ? f.actualSeconds : 0;
+        r.timeRange = formatTimeRange(f.startedAtUtc, f.endedAtUtc, f.actualSeconds);
         if (f.mode == QLatin1String("focus")) {
             r.timerType = QStringLiteral("Pomodoro Focus");
             r.categoryKey = QStringLiteral("Pomodoro Focus");
@@ -141,7 +184,6 @@ void LogsPage::refresh() {
             r.categoryKey = QStringLiteral("Breaks");
         }
         r.taskName = r.isBreak ? QStringLiteral("—") : (f.taskTitle.isEmpty() ? QStringLiteral("Free Study") : f.taskTitle);
-        r.actualSeconds = f.actualSeconds;
 
         QString stText = QStringLiteral("Completed");
         if (f.status == QLatin1String("task_switched")) stText = QStringLiteral("Task Switched");
@@ -155,19 +197,16 @@ void LogsPage::refresh() {
     const auto studyList = m_app.sessions().listRecentStudySessions(500);
     for (const auto& s : studyList) {
         LogRow r;
-        r.localDate = s.localDate;
-        r.startLocal = timeutil::utcIsoToLocalDisplay(s.startedAtUtc, QStringLiteral("hh:mm AP"));
-        r.endLocal = timeutil::utcIsoToLocalDisplay(s.endedAtUtc, QStringLiteral("hh:mm AP"));
+        r.rawDate = s.localDate;
+        r.displayDate = formatLogDate(s.localDate);
         r.isBreak = false;
+        r.studySeconds = s.actualSeconds;
+        r.breakSeconds = s.breakSeconds;
+        r.timeRange = formatTimeRange(s.startedAtUtc, s.endedAtUtc, s.actualSeconds + s.breakSeconds);
         r.timerType = s.isManual ? QStringLiteral("Manual Entry") : QStringLiteral("Stopwatch");
         r.categoryKey = s.isManual ? QStringLiteral("Manual Entries") : QStringLiteral("Stopwatch");
         r.taskName = s.taskTitle.isEmpty() ? QStringLiteral("Free Study") : s.taskTitle;
-        r.actualSeconds = s.actualSeconds;
-        QString notes = s.description.trimmed().isEmpty() ? QStringLiteral("Recorded") : s.description.trimmed();
-        if (s.breakSeconds > 0) {
-            notes += QStringLiteral(" · Break: %1").arg(timeutil::formatDurationHuman(s.breakSeconds));
-        }
-        r.statusNotes = notes;
+        r.statusNotes = s.description.trimmed().isEmpty() ? QStringLiteral("Recorded") : s.description.trimmed();
         r.sortUtc = s.endedAtUtc;
         rows.append(r);
     }
@@ -181,6 +220,7 @@ void LogsPage::refresh() {
 
     QList<LogRow> filtered;
     qint64 totalStudySec = 0;
+    qint64 totalBreakSec = 0;
     for (const auto& r : rows) {
         if (filterType != QLatin1String("All Sessions") && r.categoryKey != filterType) {
             continue;
@@ -189,27 +229,34 @@ void LogsPage::refresh() {
             const bool match = r.taskName.contains(search, Qt::CaseInsensitive)
                 || r.statusNotes.contains(search, Qt::CaseInsensitive)
                 || r.timerType.contains(search, Qt::CaseInsensitive)
-                || r.localDate.contains(search, Qt::CaseInsensitive);
+                || r.displayDate.contains(search, Qt::CaseInsensitive)
+                || r.rawDate.contains(search, Qt::CaseInsensitive);
             if (!match) continue;
         }
         filtered.append(r);
-        if (!r.isBreak) totalStudySec += r.actualSeconds;
+        totalStudySec += r.studySeconds;
+        totalBreakSec += r.breakSeconds;
     }
 
-    m_summaryLabel->setText(QStringLiteral("%1 %2 · %3 active study")
+    m_summaryLabel->setText(QStringLiteral("%1 %2 · %3 study · %4 break")
         .arg(filtered.size())
         .arg(filtered.size() == 1 ? QStringLiteral("session") : QStringLiteral("sessions"))
-        .arg(timeutil::formatDurationHuman(totalStudySec)));
+        .arg(timeutil::formatDurationHuman(totalStudySec))
+        .arg(timeutil::formatDurationHuman(totalBreakSec)));
+
+    auto fmtColSec = [](int sec) -> QString {
+        return sec > 0 ? timeutil::formatDurationHuman(sec) : QStringLiteral("0m");
+    };
 
     m_sessionsTable->setRowCount(filtered.size());
     for (int i = 0; i < filtered.size(); ++i) {
         const auto& r = filtered[i];
-        m_sessionsTable->setItem(i, 0, new QTableWidgetItem(r.localDate));
-        m_sessionsTable->setItem(i, 1, new QTableWidgetItem(r.startLocal));
-        m_sessionsTable->setItem(i, 2, new QTableWidgetItem(r.endLocal));
-        m_sessionsTable->setItem(i, 3, new QTableWidgetItem(r.timerType));
-        m_sessionsTable->setItem(i, 4, new QTableWidgetItem(r.taskName));
-        m_sessionsTable->setItem(i, 5, new QTableWidgetItem(timeutil::formatDurationHuman(r.actualSeconds)));
+        m_sessionsTable->setItem(i, 0, new QTableWidgetItem(r.displayDate));
+        m_sessionsTable->setItem(i, 1, new QTableWidgetItem(r.timeRange));
+        m_sessionsTable->setItem(i, 2, new QTableWidgetItem(fmtColSec(r.studySeconds)));
+        m_sessionsTable->setItem(i, 3, new QTableWidgetItem(fmtColSec(r.breakSeconds)));
+        m_sessionsTable->setItem(i, 4, new QTableWidgetItem(r.timerType));
+        m_sessionsTable->setItem(i, 5, new QTableWidgetItem(r.taskName));
         m_sessionsTable->setItem(i, 6, new QTableWidgetItem(r.statusNotes));
     }
 }
