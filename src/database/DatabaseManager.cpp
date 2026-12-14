@@ -149,7 +149,34 @@ bool DatabaseManager::runMigrations(QString* errorOut) {
     if (ver < 1) {
         if (!applyMigrationV1(errorOut)) return false;
     }
+    if (ver < 2) {
+        if (!applyMigrationV2(errorOut)) return false;
+    }
     return true;
+}
+
+bool DatabaseManager::applyMigrationV2(QString* errorOut) {
+    QSqlDatabase db = database();
+    DatabaseTransaction tx(db);
+    QSqlQuery q(db);
+
+    const QStringList stmts = {
+        QStringLiteral("ALTER TABLE timer_state ADD COLUMN accumulated_break_ms INTEGER NOT NULL DEFAULT 0"),
+        QStringLiteral("ALTER TABLE study_sessions ADD COLUMN break_seconds INTEGER NOT NULL DEFAULT 0")
+    };
+    for (const QString& sql : stmts) {
+        if (!q.exec(sql)) {
+            if (errorOut) *errorOut = QStringLiteral("Migration v2 failed: ") + q.lastError().text();
+            return false;
+        }
+    }
+    q.prepare(QStringLiteral("INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (2, ?)"));
+    q.addBindValue(timeutil::nowUtcIso());
+    if (!q.exec()) {
+        if (errorOut) *errorOut = q.lastError().text();
+        return false;
+    }
+    return tx.commit();
 }
 
 bool DatabaseManager::applyMigrationV1(QString* errorOut) {
@@ -534,6 +561,7 @@ bool DatabaseManager::seedInitialData(QString* errorOut) {
         {"timer.short_break_minutes", "10"},
         {"timer.long_break_minutes", "20"},
         {"timer.long_break_interval", "4"},
+        {"timer.completion_sound", "1"},
         {"widget.always_on_top", "1"},
         {"widget.compact", "0"},
         {"widget.visible", "0"},

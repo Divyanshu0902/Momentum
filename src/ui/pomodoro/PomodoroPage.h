@@ -5,6 +5,7 @@
 #include <QWidget>
 
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -44,6 +45,11 @@ private:
     QPushButton* m_resetBtn = nullptr;
     QPushButton* m_emergencyBtn = nullptr;
     QPushButton* m_skipBreakBtn = nullptr;
+
+    QFrame* m_swStudyChip = nullptr;
+    QLabel* m_swStudyClock = nullptr;
+    QFrame* m_swBreakChip = nullptr;
+    QLabel* m_swBreakClock = nullptr;
 
     QLabel* m_blockStudyLabel = nullptr;
     QLabel* m_milestonesLabel = nullptr;

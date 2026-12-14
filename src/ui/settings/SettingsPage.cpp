@@ -1,5 +1,6 @@
 #include "SettingsPage.h"
 #include "../../core/Theme.h"
+#include "../../utils/SoundPlayer.h"
 
 #include <QCheckBox>
 #include <QFileDialog>
@@ -60,10 +61,18 @@ SettingsPage::SettingsPage(ApplicationController& app, QWidget* parent)
     m_shortBreakMin = new QSpinBox(); m_shortBreakMin->setRange(1, 60); m_shortBreakMin->setSuffix(QStringLiteral(" min"));
     m_longBreakMin = new QSpinBox(); m_longBreakMin->setRange(1, 90); m_longBreakMin->setSuffix(QStringLiteral(" min"));
     m_longBreakInt = new QSpinBox(); m_longBreakInt->setRange(1, 10); m_longBreakInt->setSuffix(QStringLiteral(" cycles"));
+    m_completionSound = new QCheckBox(QStringLiteral("Play chime sound when Pomodoro study session completes"));
+    auto* testSoundBtn = new QPushButton(QStringLiteral("Test Chime"));
+    connect(testSoundBtn, &QPushButton::clicked, this, []() { sound::playPomodoroComplete(); });
+    auto* soundRow = new QHBoxLayout();
+    soundRow->addWidget(m_completionSound, 1);
+    soundRow->addWidget(testSoundBtn);
+
     timerForm->addRow(QStringLiteral("Pomodoro Focus Duration:"), m_focusMin);
     timerForm->addRow(QStringLiteral("Short Break Duration:"), m_shortBreakMin);
     timerForm->addRow(QStringLiteral("Long Break Duration:"), m_longBreakMin);
     timerForm->addRow(QStringLiteral("Long Break Interval:"), m_longBreakInt);
+    timerForm->addRow(soundRow);
 
     // 2. Floating Widget & System Tray
     QFormLayout* widgetForm = nullptr;
@@ -190,6 +199,7 @@ void SettingsPage::loadFromConfig() {
     m_shortBreakMin->setValue(s.getIntSetting(QStringLiteral("timer.short_break_minutes"), 10));
     m_longBreakMin->setValue(s.getIntSetting(QStringLiteral("timer.long_break_minutes"), 20));
     m_longBreakInt->setValue(s.getIntSetting(QStringLiteral("timer.long_break_interval"), 4));
+    m_completionSound->setChecked(s.getBoolSetting(QStringLiteral("timer.completion_sound"), true));
 
     m_widgetAlwaysOnTop->setChecked(s.getBoolSetting(QStringLiteral("widget.always_on_top"), true));
     m_widgetCompact->setChecked(s.getBoolSetting(QStringLiteral("widget.compact"), false));
@@ -223,6 +233,7 @@ void SettingsPage::saveSettings() {
     s.setSetting(QStringLiteral("timer.short_break_minutes"), QString::number(m_shortBreakMin->value()));
     s.setSetting(QStringLiteral("timer.long_break_minutes"), QString::number(m_longBreakMin->value()));
     s.setSetting(QStringLiteral("timer.long_break_interval"), QString::number(m_longBreakInt->value()));
+    s.setSetting(QStringLiteral("timer.completion_sound"), m_completionSound->isChecked() ? QStringLiteral("1") : QStringLiteral("0"));
 
     s.setSetting(QStringLiteral("widget.always_on_top"), m_widgetAlwaysOnTop->isChecked() ? QStringLiteral("1") : QStringLiteral("0"));
     s.setSetting(QStringLiteral("widget.compact"), m_widgetCompact->isChecked() ? QStringLiteral("1") : QStringLiteral("0"));

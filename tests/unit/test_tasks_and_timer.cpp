@@ -210,6 +210,77 @@ private slots:
         QCOMPARE(tasks.findById(id2)->status, TaskStatus::InProgress);
         QCOMPARE(sessions.listRecentFocusSessions(10).size(), 1);
     }
+
+    void stopwatchBreakTimerTracksPausesSeparatelyFromStudy() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath(QStringLiteral("swbrk.db"));
+        {
+            DatabaseManager db(dbPath, QStringLiteral("test_sw_brk1"));
+            QVERIFY(db.initialize());
+            TaskRepository tasks(db);
+            SessionRepository sessions(db);
+            NorthStarRepository settings(db);
+            TimerEngine engine(sessions, tasks, settings);
+            engine.initialize();
+
+            Task t; t.title = QStringLiteral("Algorithms Deep Dive");
+            const qint64 taskId = tasks.createTask(t);
+            QVERIFY(taskId > 0);
+
+            engine.setMode(TimerMode::Stopwatch);
+            engine.setActiveTask(taskId);
+            engine.start();
+            engine.advanceActiveTimeForTesting(10 * 60 * 1000LL);
+            QCOMPARE(engine.elapsedSeconds(), 10 * 60);
+            QCOMPARE(engine.stopwatchBreakSeconds(), 0);
+
+            // Pause: study stops, break starts
+            engine.pause();
+            QCOMPARE(engine.runStatus(), TimerRunStatus::Paused);
+            engine.advanceBreakTimeForTesting(5 * 60 * 1000LL);
+            QCOMPARE(engine.elapsedSeconds(), 10 * 60);
+            QCOMPARE(engine.stopwatchBreakSeconds(), 5 * 60);
+
+            // Resume: break stops, study resumes
+            engine.resume();
+            QCOMPARE(engine.runStatus(), TimerRunStatus::Running);
+            engine.advanceActiveTimeForTesting(10 * 60 * 1000LL);
+            QCOMPARE(engine.elapsedSeconds(), 20 * 60);
+            QCOMPARE(engine.stopwatchBreakSeconds(), 5 * 60);
+
+            // Pause again right before simulated restart to test persisted break recovery
+            engine.pause();
+            engine.advanceBreakTimeForTesting(2 * 60 * 1000LL);
+            QCOMPARE(engine.stopwatchBreakSeconds(), 7 * 60);
+            engine.forcePersistState();
+        }
+
+        // Simulate restart & recovery
+        {
+            DatabaseManager db2(dbPath, QStringLiteral("test_sw_brk2"));
+            QVERIFY(db2.initialize());
+            TaskRepository tasks2(db2);
+            SessionRepository sessions2(db2);
+            NorthStarRepository settings2(db2);
+            TimerEngine engine2(sessions2, tasks2, settings2);
+            engine2.initialize();
+
+            QCOMPARE(engine2.mode(), TimerMode::Stopwatch);
+            QCOMPARE(engine2.runStatus(), TimerRunStatus::Paused);
+            QCOMPARE(engine2.elapsedSeconds(), 20 * 60);
+            QCOMPARE(engine2.stopwatchBreakSeconds(), 7 * 60);
+
+            const qint64 taskId = engine2.activeTaskId();
+            engine2.stopStopwatchAndSave();
+
+            const auto saved = sessions2.listRecentStudySessions(10);
+            QCOMPARE(saved.size(), 1);
+            QCOMPARE(saved[0].actualSeconds, 20 * 60);
+            QCOMPARE(saved[0].breakSeconds, 7 * 60);
+            QCOMPARE(engine2.todayStudySeconds(), static_cast<qint64>(20 * 60)); // Break time excluded!
+            QCOMPARE(tasks2.findById(taskId)->actualSeconds, 20 * 60);
+        }
+    }
 };
 
 QTEST_MAIN(TestTasksAndTimer)

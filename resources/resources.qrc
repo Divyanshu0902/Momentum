@@ -2,5 +2,6 @@
     <qresource prefix="/">
         <file>icons/momentum.png</file>
         <file>icons/momentum.svg</file>
+        <file>sounds/pomodoro_complete.wav</file>
     </qresource>
 </RCC>

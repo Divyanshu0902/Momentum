@@ -55,6 +55,7 @@ private:
     bool configurePragmas(QString* errorOut);
     bool runMigrations(QString* errorOut);
     bool applyMigrationV1(QString* errorOut);
+    bool applyMigrationV2(QString* errorOut);
     bool seedInitialData(QString* errorOut);
 
     QString m_dbPath;

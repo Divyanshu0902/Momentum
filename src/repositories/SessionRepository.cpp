@@ -71,10 +71,11 @@ qint64 SessionRepository::totalFocusStudySecondsForDate(const QString& localDate
 qint64 SessionRepository::insertStudySession(const StudySession& s, QString* errorOut) {
     QSqlQuery q(m_db.database());
     q.prepare(QStringLiteral(
-        "INSERT INTO study_sessions (task_id, actual_seconds, description, is_manual, started_at, ended_at, local_date) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)"));
+        "INSERT INTO study_sessions (task_id, actual_seconds, break_seconds, description, is_manual, started_at, ended_at, local_date) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
     q.addBindValue(s.taskId > 0 ? QVariant(s.taskId) : QVariant());
     q.addBindValue(s.actualSeconds);
+    q.addBindValue(s.breakSeconds);
     q.addBindValue(dbText(s.description));
     q.addBindValue(s.isManual ? 1 : 0);
     q.addBindValue(dbText(s.startedAtUtc));
@@ -91,7 +92,7 @@ QList<StudySession> SessionRepository::listRecentStudySessions(int limit) const 
     QList<StudySession> list;
     QSqlQuery q(m_db.database());
     q.prepare(QStringLiteral(
-        "SELECT s.id, COALESCE(s.task_id, 0), COALESCE(t.title, ''), s.actual_seconds, s.description, "
+        "SELECT s.id, COALESCE(s.task_id, 0), COALESCE(t.title, ''), s.actual_seconds, s.break_seconds, s.description, "
         "s.is_manual, s.started_at, s.ended_at, s.local_date "
         "FROM study_sessions s LEFT JOIN tasks t ON s.task_id = t.id "
         "ORDER BY s.id DESC LIMIT ?"));
@@ -103,11 +104,12 @@ QList<StudySession> SessionRepository::listRecentStudySessions(int limit) const 
             s.taskId = q.value(1).toLongLong();
             s.taskTitle = q.value(2).toString();
             s.actualSeconds = q.value(3).toInt();
-            s.description = q.value(4).toString();
-            s.isManual = q.value(5).toInt() != 0;
-            s.startedAtUtc = q.value(6).toString();
-            s.endedAtUtc = q.value(7).toString();
-            s.localDate = q.value(8).toString();
+            s.breakSeconds = q.value(4).toInt();
+            s.description = q.value(5).toString();
+            s.isManual = q.value(6).toInt() != 0;
+            s.startedAtUtc = q.value(7).toString();
+            s.endedAtUtc = q.value(8).toString();
+            s.localDate = q.value(9).toString();
             list.append(s);
         }
     }
@@ -164,7 +166,7 @@ TimerPersistedState SessionRepository::loadTimerState() const {
     QSqlQuery q(m_db.database());
     if (q.exec(QStringLiteral(
             "SELECT mode, pomodoro_phase, status, COALESCE(active_task_id, 0), planned_seconds, "
-            "accumulated_active_ms, current_block_study_ms, block_key, session_notes, started_utc, last_tick_utc, completed_focus_cycles "
+            "accumulated_active_ms, accumulated_break_ms, current_block_study_ms, block_key, session_notes, started_utc, last_tick_utc, completed_focus_cycles "
             "FROM timer_state WHERE id = 1")) && q.next()) {
         st.mode = (q.value(0).toString() == QLatin1String("stopwatch")) ? TimerMode::Stopwatch : TimerMode::Pomodoro;
         const QString p = q.value(1).toString();
@@ -180,12 +182,13 @@ TimerPersistedState SessionRepository::loadTimerState() const {
         st.activeTaskId = q.value(3).toLongLong();
         st.plannedSeconds = q.value(4).toInt();
         st.accumulatedActiveMs = q.value(5).toLongLong();
-        st.currentBlockStudyMs = q.value(6).toLongLong();
-        st.blockKey = q.value(7).toString();
-        st.sessionNotes = q.value(8).toString();
-        st.startedUtc = q.value(9).toString();
-        st.lastTickUtc = q.value(10).toString();
-        st.completedFocusCycles = q.value(11).toInt();
+        st.accumulatedBreakMs = q.value(6).toLongLong();
+        st.currentBlockStudyMs = q.value(7).toLongLong();
+        st.blockKey = q.value(8).toString();
+        st.sessionNotes = q.value(9).toString();
+        st.startedUtc = q.value(10).toString();
+        st.lastTickUtc = q.value(11).toString();
+        st.completedFocusCycles = q.value(12).toInt();
     }
     return st;
 }
@@ -194,7 +197,7 @@ bool SessionRepository::saveTimerState(const TimerPersistedState& st) {
     QSqlQuery q(m_db.database());
     q.prepare(QStringLiteral(
         "UPDATE timer_state SET mode = ?, pomodoro_phase = ?, status = ?, active_task_id = ?, "
-        "planned_seconds = ?, accumulated_active_ms = ?, current_block_study_ms = ?, block_key = ?, "
+        "planned_seconds = ?, accumulated_active_ms = ?, accumulated_break_ms = ?, current_block_study_ms = ?, block_key = ?, "
         "session_notes = ?, started_utc = ?, last_tick_utc = ?, completed_focus_cycles = ? WHERE id = 1"));
     q.addBindValue(st.mode == TimerMode::Stopwatch ? QStringLiteral("stopwatch") : QStringLiteral("pomodoro"));
     QString phaseStr = QStringLiteral("focus");
@@ -210,6 +213,7 @@ bool SessionRepository::saveTimerState(const TimerPersistedState& st) {
     q.addBindValue(st.activeTaskId);
     q.addBindValue(st.plannedSeconds);
     q.addBindValue(st.accumulatedActiveMs);
+    q.addBindValue(st.accumulatedBreakMs);
     q.addBindValue(st.currentBlockStudyMs);
     q.addBindValue(dbText(st.blockKey));
     q.addBindValue(dbText(st.sessionNotes));

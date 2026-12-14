@@ -32,8 +32,10 @@ public:
     int completedFocusCycles() const { return m_completedFocusCycles; }
 
     qint64 currentElapsedMs() const;
+    qint64 currentBreakElapsedMs() const;
     int remainingSeconds() const; // Pomodoro only
     int elapsedSeconds() const;   // Both modes
+    int stopwatchBreakSeconds() const; // Stopwatch paused/break duration
     qint64 todayStudySeconds() const;
     qint64 currentBlockStudySeconds() const;
     int nextStudyMilestoneMinutes() const;
@@ -63,6 +65,7 @@ public:
 
     // Deterministic testing support
     void advanceActiveTimeForTesting(qint64 ms);
+    void advanceBreakTimeForTesting(qint64 ms);
     void forcePersistState();
 
 signals:
@@ -91,6 +94,7 @@ private:
 
     QTimer m_heartbeat;
     QElapsedTimer m_segmentClock;
+    QElapsedTimer m_breakSegmentClock;
 
     TimerMode m_mode = TimerMode::Pomodoro;
     PomodoroPhase m_phase = PomodoroPhase::Focus;
@@ -98,6 +102,7 @@ private:
     qint64 m_activeTaskId = 0;
     int m_plannedSeconds = 40 * 60;
     qint64 m_accumulatedActiveMs = 0;
+    qint64 m_accumulatedBreakMs = 0;
     qint64 m_blockBaseStudyMs = 0; // active study ms accumulated prior to current running session
     QString m_blockKey;
     QString m_sessionNotes;

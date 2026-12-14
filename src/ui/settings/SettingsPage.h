@@ -37,6 +37,7 @@ private:
     QSpinBox* m_shortBreakMin = nullptr;
     QSpinBox* m_longBreakMin = nullptr;
     QSpinBox* m_longBreakInt = nullptr;
+    QCheckBox* m_completionSound = nullptr;
 
     QCheckBox* m_widgetAlwaysOnTop = nullptr;
     QCheckBox* m_widgetCompact = nullptr;

@@ -111,8 +111,35 @@ PomodoroPage::PomodoroPage(ApplicationController& app, QWidget* parent)
     });
     connect(m_skipBreakBtn, &QPushButton::clicked, this, [this]() { m_app.timer().skipBreak(); });
 
+    auto makeDualChip = [](const QString& capText, QLabel*& valLabel) -> QFrame* {
+        auto* chip = new QFrame();
+        chip->setStyleSheet(QStringLiteral("QFrame { background:#181818; border:1px solid #303030; border-radius:8px; }"));
+        auto* lay = new QVBoxLayout(chip);
+        lay->setContentsMargins(10, 4, 10, 4);
+        lay->setSpacing(0);
+        auto* cap = new QLabel(capText);
+        cap->setAlignment(Qt::AlignCenter);
+        cap->setStyleSheet(QStringLiteral("color:#8E8E8E; font-size:9px; font-weight:700; letter-spacing:0.6px; border:none; background:transparent;"));
+        valLabel = new QLabel(QStringLiteral("00:00"));
+        valLabel->setAlignment(Qt::AlignCenter);
+        valLabel->setStyleSheet(QStringLiteral("color:#F4F4F4; font-size:14px; font-weight:700; border:none; background:transparent;"));
+        lay->addWidget(cap);
+        lay->addWidget(valLabel);
+        return chip;
+    };
+
+    m_swStudyChip = makeDualChip(QStringLiteral("STUDY"), m_swStudyClock);
+    m_swStudyChip->setToolTip(QStringLiteral("Active study time (runs when active, stops on Pause)"));
+    m_swStudyChip->setVisible(false);
+
+    m_swBreakChip = makeDualChip(QStringLiteral("BREAK"), m_swBreakClock);
+    m_swBreakChip->setToolTip(QStringLiteral("Pause/break timer (runs when paused, stops on Resume; excluded from study stats)"));
+    m_swBreakChip->setVisible(false);
+
+    ctrlRow->addWidget(m_swStudyChip);
     ctrlRow->addWidget(m_startBtn);
     ctrlRow->addWidget(m_pauseBtn);
+    ctrlRow->addWidget(m_swBreakChip);
     ctrlRow->addWidget(m_stopBtn);
     ctrlRow->addWidget(m_skipBreakBtn);
     ctrlRow->addWidget(m_resetBtn);
@@ -315,6 +342,29 @@ void PomodoroPage::updateTimerVisuals() {
     }
 
     m_dial->setDisplay(clockText, phaseText, m_app.timer().activeTaskTitle(), progress, isRunning, isBreak);
+
+    m_swStudyChip->setVisible(!isPomo);
+    m_swBreakChip->setVisible(!isPomo);
+    if (!isPomo) {
+        const bool isPaused = (m_app.timer().runStatus() == TimerRunStatus::Paused);
+        m_swStudyClock->setText(timeutil::formatSecondsClock(m_app.timer().elapsedSeconds()));
+        m_swBreakClock->setText(timeutil::formatSecondsClock(m_app.timer().stopwatchBreakSeconds()));
+
+        m_swStudyChip->setStyleSheet(isRunning
+            ? QStringLiteral("QFrame { background:#261C12; border:1px solid #F49A45; border-radius:8px; }")
+            : QStringLiteral("QFrame { background:#181818; border:1px solid #303030; border-radius:8px; }"));
+        m_swStudyClock->setStyleSheet(isRunning
+            ? QStringLiteral("color:#F49A45; font-size:14px; font-weight:700; border:none; background:transparent;")
+            : QStringLiteral("color:#B5B5B5; font-size:14px; font-weight:700; border:none; background:transparent;"));
+
+        m_swBreakChip->setStyleSheet(isPaused
+            ? QStringLiteral("QFrame { background:#14241C; border:1px solid #65B98A; border-radius:8px; }")
+            : QStringLiteral("QFrame { background:#181818; border:1px solid #303030; border-radius:8px; }"));
+        m_swBreakClock->setStyleSheet(isPaused
+            ? QStringLiteral("color:#65B98A; font-size:14px; font-weight:700; border:none; background:transparent;")
+            : QStringLiteral("color:#888888; font-size:14px; font-weight:700; border:none; background:transparent;"));
+    }
+
     m_blockStudyLabel->setText(QStringLiteral("Active Study Today: %1 | Next Milestone: %2")
         .arg(timeutil::formatDurationHuman(m_app.timer().currentBlockStudySeconds()))
         .arg(m_app.timer().nextStudyMilestoneMinutes() > 0

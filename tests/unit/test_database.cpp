@@ -20,7 +20,7 @@ private slots:
         DatabaseManager db(dbPath, QStringLiteral("test_db_init"));
         QString err;
         QVERIFY2(db.initialize(&err), qPrintable(err));
-        QCOMPARE(db.schemaVersion(), 1);
+        QCOMPARE(db.schemaVersion(), 2);
 
         QSqlQuery q(db.database());
         QVERIFY(q.exec(QStringLiteral("PRAGMA foreign_keys;")) && q.next());

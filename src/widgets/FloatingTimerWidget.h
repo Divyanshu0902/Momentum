@@ -6,6 +6,8 @@
 #include <QPoint>
 #include <QWidget>
 
+class QFrame;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -82,16 +84,25 @@ private:
     QPushButton* m_modeToggleBtn = nullptr;
     QPushButton* m_startPauseBtn = nullptr;
     QPushButton* m_stopResetBtn = nullptr;
+    QHBoxLayout* m_ctrlRow = nullptr;
+    QWidget* m_swSecondaryContainer = nullptr;
+    QHBoxLayout* m_swSecondaryRow = nullptr;
+    QFrame* m_fullSwStudyChip = nullptr;
+    QLabel* m_fullSwStudyClock = nullptr;
+    QFrame* m_fullSwBreakChip = nullptr;
+    QLabel* m_fullSwBreakClock = nullptr;
+    bool m_ctrlIsPomo = true;
     QPushButton* m_settingsToggleBtn = nullptr;
     QWidget* m_settingsDrawer = nullptr;
     QSpinBox* m_focusSpin = nullptr;
     QSpinBox* m_shortBreakSpin = nullptr;
     QSpinBox* m_longBreakSpin = nullptr;
 
-    // State 1: First minimization (live timer + play/pause + distraction logger + collapse-to-icon button)
+    // State 1: First minimization (live timer + play/pause + [break clock in stopwatch] + distraction logger + collapse-to-icon button)
     QWidget* m_compactContainer = nullptr;
     QLabel* m_compactClockLabel = nullptr;
     QPushButton* m_compactPlayPauseBtn = nullptr;
+    QLabel* m_compactBreakClockLabel = nullptr;
     QPushButton* m_compactDistractionBtn = nullptr;
     QPushButton* m_compactToIconBtn = nullptr;
 };

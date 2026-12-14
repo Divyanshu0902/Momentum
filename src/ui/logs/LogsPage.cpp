@@ -163,7 +163,11 @@ void LogsPage::refresh() {
         r.categoryKey = s.isManual ? QStringLiteral("Manual Entries") : QStringLiteral("Stopwatch");
         r.taskName = s.taskTitle.isEmpty() ? QStringLiteral("Free Study") : s.taskTitle;
         r.actualSeconds = s.actualSeconds;
-        r.statusNotes = s.description.trimmed().isEmpty() ? QStringLiteral("Recorded") : s.description.trimmed();
+        QString notes = s.description.trimmed().isEmpty() ? QStringLiteral("Recorded") : s.description.trimmed();
+        if (s.breakSeconds > 0) {
+            notes += QStringLiteral(" · Break: %1").arg(timeutil::formatDurationHuman(s.breakSeconds));
+        }
+        r.statusNotes = notes;
         r.sortUtc = s.endedAtUtc;
         rows.append(r);
     }

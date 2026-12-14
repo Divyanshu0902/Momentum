@@ -68,6 +68,7 @@ struct TimerPersistedState {
     qint64 activeTaskId = 0;
     int plannedSeconds = 40 * 60;
     qint64 accumulatedActiveMs = 0;
+    qint64 accumulatedBreakMs = 0;
     qint64 currentBlockStudyMs = 0;
     QString blockKey;
     QString sessionNotes;
@@ -96,6 +97,7 @@ struct StudySession {
     qint64 taskId = 0;
     QString taskTitle;
     int actualSeconds = 0;
+    int breakSeconds = 0;
     QString description;
     bool isManual = false;
     QString startedAtUtc;

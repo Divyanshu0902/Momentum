@@ -54,6 +54,10 @@ private:
     QPushButton* m_primaryCtaBtn = nullptr;
     QPushButton* m_secondaryCtaBtn = nullptr;
     QPushButton* m_distractBtn = nullptr;
+    QFrame* m_swStudyChip = nullptr;
+    QLabel* m_swStudyClock = nullptr;
+    QFrame* m_swBreakChip = nullptr;
+    QLabel* m_swBreakClock = nullptr;
     QFrame* m_completionBanner = nullptr;
     QLabel* m_completionBannerLabel = nullptr;
     bool m_showCompletionBanner = false;

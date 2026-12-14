@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QLabel>
 #include <QTemporaryDir>
 
 #include "core/ApplicationController.h"
@@ -122,15 +123,28 @@ private slots:
         QVERIFY(!fw->isTaskDrawerExpanded());
 
         // Start timer via engine and verify hiding floating widget never pauses/stops session
+        QCOMPARE(app.northStarRepo().getSetting(QStringLiteral("timer.completion_sound")), QStringLiteral("1"));
         app.timer().setMode(TimerMode::Stopwatch);
         app.timer().start();
         fw->show();
         QCOMPARE(app.timer().runStatus(), TimerRunStatus::Running);
+        fw->setWidgetState(FloatingWidgetState::Compact);
+        const auto compactLabels = fw->findChildren<QLabel*>();
+        bool hasBreakLabel = false;
+        for (QLabel* lbl : compactLabels) {
+            if (lbl->text().startsWith(QLatin1String("BRK ")) && !lbl->isHidden()) {
+                hasBreakLabel = true;
+                break;
+            }
+        }
+        QVERIFY(hasBreakLabel);
+        fw->setWidgetState(FloatingWidgetState::Full);
 
         fw->close(); // hides widget
         QVERIFY(!fw->isVisible());
         QCOMPARE(app.timer().runStatus(), TimerRunStatus::Running);
         app.timer().reset();
+        app.timer().setMode(TimerMode::Pomodoro);
 
         // Navigate across Analytics and Logs destinations cleanly
         win.navigateTo(QStringLiteral("analytics"));

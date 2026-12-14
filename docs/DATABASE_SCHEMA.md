@@ -3,14 +3,15 @@
 All timestamps are stored as ISO-8601 UTC strings (`yyyy-MM-ddTHH:mm:ss.zzzZ`) and converted to local time for calendar grouping and display. Foreign keys are enforced (`PRAGMA foreign_keys = ON`).
 
 ## Schema Version History
-- **v1**: Initial complete schema covering all 28 core tables + idempotency & migration metadata.
+- **v1**: Initial complete schema covering all 34 tables + idempotency & migration metadata.
+- **v2**: Added `accumulated_break_ms` to `timer_state` and `break_seconds` to `study_sessions` to track Normal Stopwatch pause breaks separately without affecting active study time; seeded `timer.completion_sound` setting.
 
 ## Tables
 1. `schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`
 2. `application_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`
 3. `tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 2, is_daily_priority INTEGER NOT NULL DEFAULT 0, estimated_minutes INTEGER NOT NULL DEFAULT 30, actual_seconds INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, completed_at TEXT, updated_at TEXT NOT NULL)`
 4. `focus_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, mode TEXT NOT NULL, planned_seconds INTEGER NOT NULL, actual_seconds INTEGER NOT NULL, status TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, ended_at TEXT NOT NULL, local_date TEXT NOT NULL, is_emergency_override INTEGER NOT NULL DEFAULT 0)`
-5. `study_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, actual_seconds INTEGER NOT NULL, description TEXT NOT NULL DEFAULT '', is_manual INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL, ended_at TEXT NOT NULL, local_date TEXT NOT NULL)`
+5. `study_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, actual_seconds INTEGER NOT NULL, break_seconds INTEGER NOT NULL DEFAULT 0, description TEXT NOT NULL DEFAULT '', is_manual INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL, ended_at TEXT NOT NULL, local_date TEXT NOT NULL)`
 6. `study_milestone_awards (id INTEGER PRIMARY KEY AUTOINCREMENT, local_date TEXT NOT NULL, block_key TEXT NOT NULL, milestone_minutes INTEGER NOT NULL, awarded_at TEXT NOT NULL, UNIQUE(block_key, milestone_minutes))`
 7. `distractions (id INTEGER PRIMARY KEY AUTOINCREMENT, session_type TEXT NOT NULL DEFAULT '', session_id INTEGER, category TEXT NOT NULL, description TEXT NOT NULL, is_reviewed INTEGER NOT NULL DEFAULT 0, is_dismissed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, local_date TEXT NOT NULL)`
 8. `daily_commitments (id INTEGER PRIMARY KEY AUTOINCREMENT, local_date TEXT NOT NULL, slot_index INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', estimated_minutes INTEGER NOT NULL DEFAULT 30, task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, completion_criteria TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', confirmed_at TEXT, completed_at TEXT, updated_at TEXT NOT NULL)`
@@ -39,4 +40,4 @@ All timestamps are stored as ISO-8601 UTC strings (`yyyy-MM-ddTHH:mm:ss.zzzZ`) a
 31. `negative_thoughts (id INTEGER PRIMARY KEY AUTOINCREMENT, negative_thought TEXT NOT NULL, constructive_alternative TEXT NOT NULL, is_builtin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`
 32. `personal_records (record_key TEXT PRIMARY KEY, title TEXT NOT NULL, unit TEXT NOT NULL, current_value REAL NOT NULL DEFAULT 0, previous_value REAL NOT NULL DEFAULT 0, is_new INTEGER NOT NULL DEFAULT 0, record_date TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`
 33. `milestone_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, occurred_at TEXT NOT NULL)`
-34. `timer_state (id INTEGER PRIMARY KEY CHECK (id = 1), mode TEXT NOT NULL, pomodoro_phase TEXT NOT NULL, status TEXT NOT NULL, active_task_id INTEGER, planned_seconds INTEGER NOT NULL, accumulated_active_ms INTEGER NOT NULL, current_block_study_ms INTEGER NOT NULL, block_key TEXT NOT NULL, session_notes TEXT NOT NULL DEFAULT '', started_utc TEXT, last_tick_utc TEXT)`
+34. `timer_state (id INTEGER PRIMARY KEY CHECK (id = 1), mode TEXT NOT NULL, pomodoro_phase TEXT NOT NULL, status TEXT NOT NULL, active_task_id INTEGER, planned_seconds INTEGER NOT NULL, accumulated_active_ms INTEGER NOT NULL, accumulated_break_ms INTEGER NOT NULL DEFAULT 0, current_block_study_ms INTEGER NOT NULL, block_key TEXT NOT NULL, session_notes TEXT NOT NULL DEFAULT '', started_utc TEXT, last_tick_utc TEXT)`

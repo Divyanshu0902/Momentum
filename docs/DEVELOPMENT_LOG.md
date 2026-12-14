@@ -30,3 +30,10 @@
 - Deployed Release x64 portable bundle via `windeployqt6.exe` to `dist/portable/Momentum/`.
 - Compiled Inno Setup 6 installer `dist/Momentum-Setup-1.0.0-x64.exe` (14,028,593 bytes, unsigned).
 - Verified silent install (`ExitCode=0`), isolated launch with stripped `PATH` (no Qt/MinGW dependencies, running cleanly after 3s), local SQLite database creation, and silent uninstall (`ExitCode=0`, install directory removed).
+
+## 2026-12-14 — Release v1.1.0 (Completion Chime & Stopwatch Dual Study/Break Timer)
+
+- Preserved **v1.0.0** source snapshot on Git commit `6489800` with annotated tag `v1.0.0` and branch `release/1.0.0`, alongside `dist/Momentum-Setup-1.0.0-x64.exe` and `dist/portable-1.0.0/`.
+- Added Pomodoro Focus session completion chime (`resources/sounds/pomodoro_complete.wav`, Win32 `SoundPlayer` with `winmm`, Settings toggle `timer.completion_sound` + `Test Chime` button; auto-suppressed on `offscreen` test platform).
+- Implemented dual **Study (left of Play/Pause) + Break (right of Play/Pause)** tracking in Normal Stopwatch mode (`TimerEngine`, SQLite schema v2 migration adding `accumulated_break_ms` and `break_seconds`, `DashboardPage`, `PomodoroPage`, `FloatingTimerWidget` Full & Compact modes, and `LogsPage`). Break duration runs only while paused in Stopwatch mode and never counts toward study hours, milestones, XP, or streaks.
+- Re-executed all 5 Qt Test suites via CTest (`100% tests passed out of 5`), redeployed portable bundle, and built `dist/Momentum-Setup-1.1.0-x64.exe`.

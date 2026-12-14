@@ -49,11 +49,15 @@ void TimerEngine::initialize() {
     // Recover active/paused state safely into Paused so closed app downtime isn't counted as study time
     if (st.status == TimerRunStatus::Running || st.status == TimerRunStatus::Paused) {
         m_accumulatedActiveMs = st.accumulatedActiveMs;
+        m_accumulatedBreakMs = st.accumulatedBreakMs;
         m_startedUtc = st.startedUtc;
         m_status = TimerRunStatus::Paused;
+        m_breakSegmentClock.invalidate();
         persistState();
     } else {
         m_accumulatedActiveMs = 0;
+        m_accumulatedBreakMs = 0;
+        m_breakSegmentClock.invalidate();
         m_status = TimerRunStatus::Idle;
     }
 
@@ -96,8 +100,19 @@ qint64 TimerEngine::currentElapsedMs() const {
     return m_accumulatedActiveMs;
 }
 
+qint64 TimerEngine::currentBreakElapsedMs() const {
+    if (m_mode == TimerMode::Stopwatch && m_status == TimerRunStatus::Paused && m_breakSegmentClock.isValid()) {
+        return m_accumulatedBreakMs + m_breakSegmentClock.elapsed();
+    }
+    return m_accumulatedBreakMs;
+}
+
 int TimerEngine::elapsedSeconds() const {
     return static_cast<int>(currentElapsedMs() / 1000);
+}
+
+int TimerEngine::stopwatchBreakSeconds() const {
+    return static_cast<int>(currentBreakElapsedMs() / 1000);
 }
 
 int TimerEngine::remainingSeconds() const {
@@ -139,6 +154,8 @@ void TimerEngine::setMode(TimerMode mode) {
     }
     m_mode = mode;
     m_accumulatedActiveMs = 0;
+    m_accumulatedBreakMs = 0;
+    m_breakSegmentClock.invalidate();
     if (m_mode == TimerMode::Pomodoro) {
         m_plannedSeconds = durationSecondsForPhase(m_phase);
     } else {
@@ -224,6 +241,8 @@ void TimerEngine::start() {
     }
     resetBlockIfNewDay();
     m_accumulatedActiveMs = 0;
+    m_accumulatedBreakMs = 0;
+    m_breakSegmentClock.invalidate();
     m_startedUtc = timeutil::nowUtcIso();
     if (m_mode == TimerMode::Pomodoro) {
         m_plannedSeconds = durationSecondsForPhase(m_phase);
@@ -241,8 +260,14 @@ void TimerEngine::pause() {
     if (m_segmentClock.isValid()) {
         m_accumulatedActiveMs += m_segmentClock.elapsed();
     }
-    m_heartbeat.stop();
     m_status = TimerRunStatus::Paused;
+    if (m_mode == TimerMode::Stopwatch) {
+        // In Normal Stopwatch mode, pausing stops the study timer and runs the break timer
+        m_breakSegmentClock.restart();
+        if (!m_heartbeat.isActive()) m_heartbeat.start();
+    } else {
+        m_heartbeat.stop();
+    }
     persistState();
     emit stateChanged();
     emit ticked();
@@ -251,6 +276,10 @@ void TimerEngine::pause() {
 void TimerEngine::resume() {
     if (m_status != TimerRunStatus::Paused) return;
     resetBlockIfNewDay();
+    if (m_mode == TimerMode::Stopwatch && m_breakSegmentClock.isValid()) {
+        m_accumulatedBreakMs += m_breakSegmentClock.elapsed();
+    }
+    m_breakSegmentClock.invalidate();
     m_status = TimerRunStatus::Running;
     m_segmentClock.restart();
     m_heartbeat.start();
@@ -263,6 +292,8 @@ void TimerEngine::reset() {
     m_heartbeat.stop();
     m_status = TimerRunStatus::Idle;
     m_accumulatedActiveMs = 0;
+    m_accumulatedBreakMs = 0;
+    m_breakSegmentClock.invalidate();
     m_startedUtc.clear();
     if (m_mode == TimerMode::Pomodoro) {
         m_plannedSeconds = durationSecondsForPhase(m_phase);
@@ -275,16 +306,21 @@ void TimerEngine::reset() {
 void TimerEngine::stopStopwatchAndSave() {
     if (m_mode != TimerMode::Stopwatch || m_status == TimerRunStatus::Idle) return;
     const qint64 elapsedMs = currentElapsedMs();
+    const qint64 breakMs = currentBreakElapsedMs();
     m_heartbeat.stop();
 
     const int actualSec = static_cast<int>(elapsedMs / 1000);
+    const int breakSec = static_cast<int>(breakMs / 1000);
     m_status = TimerRunStatus::Idle;
     m_accumulatedActiveMs = 0;
+    m_accumulatedBreakMs = 0;
+    m_breakSegmentClock.invalidate();
 
     if (actualSec > 0) {
         StudySession s;
         s.taskId = m_activeTaskId;
         s.actualSeconds = actualSec;
+        s.breakSeconds = breakSec;
         s.description = m_sessionNotes;
         s.isManual = false;
         s.startedAtUtc = m_startedUtc.isEmpty() ? timeutil::nowUtcIso() : m_startedUtc;
@@ -449,23 +485,32 @@ void TimerEngine::advanceActiveTimeForTesting(qint64 ms) {
     onHeartbeat();
 }
 
+void TimerEngine::advanceBreakTimeForTesting(qint64 ms) {
+    if (m_mode != TimerMode::Stopwatch || m_status != TimerRunStatus::Paused || ms <= 0) return;
+    m_accumulatedBreakMs += ms;
+    onHeartbeat();
+}
+
 void TimerEngine::forcePersistState() {
     persistState();
 }
 
 void TimerEngine::onHeartbeat() {
-    if (m_status != TimerRunStatus::Running) return;
+    const bool isStopwatchBreak = (m_mode == TimerMode::Stopwatch && m_status == TimerRunStatus::Paused);
+    if (m_status != TimerRunStatus::Running && !isStopwatchBreak) return;
 
-    const qint64 elapsedMs = currentElapsedMs();
-    const bool isStudyActive = (m_mode == TimerMode::Stopwatch || (m_mode == TimerMode::Pomodoro && m_phase == PomodoroPhase::Focus));
+    if (m_status == TimerRunStatus::Running) {
+        const qint64 elapsedMs = currentElapsedMs();
+        const bool isStudyActive = (m_mode == TimerMode::Stopwatch || (m_mode == TimerMode::Pomodoro && m_phase == PomodoroPhase::Focus));
 
-    if (isStudyActive) {
-        evaluateMilestones(m_blockBaseStudyMs + elapsedMs);
-    }
+        if (isStudyActive) {
+            evaluateMilestones(m_blockBaseStudyMs + elapsedMs);
+        }
 
-    if (m_mode == TimerMode::Pomodoro && (elapsedMs / 1000) >= m_plannedSeconds) {
-        finalizePomodoroSession(QStringLiteral("completed"), false);
-        return;
+        if (m_mode == TimerMode::Pomodoro && (elapsedMs / 1000) >= m_plannedSeconds) {
+            finalizePomodoroSession(QStringLiteral("completed"), false);
+            return;
+        }
     }
 
     ++m_persistTickCounter;
@@ -499,6 +544,7 @@ void TimerEngine::persistState() {
     st.activeTaskId = m_activeTaskId;
     st.plannedSeconds = m_plannedSeconds;
     st.accumulatedActiveMs = currentElapsedMs();
+    st.accumulatedBreakMs = currentBreakElapsedMs();
     st.currentBlockStudyMs = m_blockBaseStudyMs;
     st.blockKey = m_blockKey;
     st.sessionNotes = m_sessionNotes;

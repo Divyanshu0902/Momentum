@@ -92,8 +92,30 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     topRow->addWidget(openMainBtn);
     fullRoot->addLayout(topRow);
 
-    auto* ctrlRow = new QHBoxLayout();
-    ctrlRow->setSpacing(6);
+    m_ctrlRow = new QHBoxLayout();
+    m_ctrlRow->setSpacing(6);
+
+    auto makeTimerChip = [](const QString& title, QLabel*& clockOut) -> QFrame* {
+        auto* chip = new QFrame();
+        chip->setStyleSheet(QStringLiteral(
+            "QFrame { background-color: #1F1F1F; border: 1px solid #303030; border-radius: 7px; }"));
+        auto* lay = new QVBoxLayout(chip);
+        lay->setContentsMargins(7, 3, 7, 3);
+        lay->setSpacing(0);
+        auto* cap = new QLabel(title);
+        cap->setAlignment(Qt::AlignCenter);
+        cap->setStyleSheet(QStringLiteral("color: #8E8E8E; font-size: 9px; font-weight: 700; letter-spacing: 0.6px; border: none; background: transparent;"));
+        clockOut = new QLabel(QStringLiteral("00:00"));
+        clockOut->setAlignment(Qt::AlignCenter);
+        clockOut->setStyleSheet(QStringLiteral("color: #F4F4F4; font-size: 13px; font-weight: 700; border: none; background: transparent;"));
+        lay->addWidget(cap);
+        lay->addWidget(clockOut);
+        return chip;
+    };
+
+    m_fullSwStudyChip = makeTimerChip(QStringLiteral("STUDY"), m_fullSwStudyClock);
+    m_fullSwStudyChip->setVisible(false);
+
     m_startPauseBtn = new QPushButton(QStringLiteral("Start"));
     m_startPauseBtn->setObjectName(QStringLiteral("PrimaryButton"));
     m_startPauseBtn->setMinimumHeight(30);
@@ -104,6 +126,9 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
         else m_app.timer().start();
     };
     connect(m_startPauseBtn, &QPushButton::clicked, this, toggleRunPause);
+
+    m_fullSwBreakChip = makeTimerChip(QStringLiteral("BREAK"), m_fullSwBreakClock);
+    m_fullSwBreakChip->setVisible(false);
 
     m_stopResetBtn = new QPushButton(QStringLiteral("Reset"));
     m_stopResetBtn->setMinimumHeight(30);
@@ -122,10 +147,19 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
         m_app.timer().setMode(next);
     });
 
-    ctrlRow->addWidget(m_startPauseBtn);
-    ctrlRow->addWidget(m_stopResetBtn);
-    ctrlRow->addWidget(m_modeToggleBtn);
-    fullRoot->addLayout(ctrlRow);
+    m_ctrlRow->addWidget(m_fullSwStudyChip);
+    m_ctrlRow->addWidget(m_startPauseBtn, 1);
+    m_ctrlRow->addWidget(m_fullSwBreakChip);
+    m_ctrlRow->addWidget(m_stopResetBtn);
+    m_ctrlRow->addWidget(m_modeToggleBtn);
+    fullRoot->addLayout(m_ctrlRow);
+
+    m_swSecondaryContainer = new QWidget();
+    m_swSecondaryRow = new QHBoxLayout(m_swSecondaryContainer);
+    m_swSecondaryRow->setContentsMargins(0, 0, 0, 0);
+    m_swSecondaryRow->setSpacing(6);
+    m_swSecondaryContainer->setVisible(false);
+    fullRoot->addWidget(m_swSecondaryContainer);
 
     auto* taskRow = new QHBoxLayout();
     taskRow->setSpacing(6);
@@ -274,6 +308,7 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
 
     m_compactClockLabel = new QLabel(QStringLiteral("40:00"));
     m_compactClockLabel->setStyleSheet(QStringLiteral("color: #F4F4F4; font-weight: 700; font-size: 12px; background: transparent;"));
+    m_compactClockLabel->setToolTip(QStringLiteral("Study / Focus Timer"));
 
     const QString compactPrimaryStyle = QStringLiteral(
         "QPushButton { background-color: #F49A45; border: none; border-radius: 6px; padding: 0px; }"
@@ -289,6 +324,11 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
     m_compactPlayPauseBtn->setFixedSize(20, 20);
     m_compactPlayPauseBtn->setToolTip(QStringLiteral("Start / Pause Timer"));
     connect(m_compactPlayPauseBtn, &QPushButton::clicked, this, toggleRunPause);
+
+    m_compactBreakClockLabel = new QLabel(QStringLiteral("BRK 00:00"));
+    m_compactBreakClockLabel->setStyleSheet(QStringLiteral("color: #888888; font-weight: 700; font-size: 11px; background: transparent;"));
+    m_compactBreakClockLabel->setToolTip(QStringLiteral("Break Timer (runs automatically while paused)"));
+    m_compactBreakClockLabel->setVisible(false);
 
     m_compactDistractionBtn = new QPushButton();
     m_compactDistractionBtn->setStyleSheet(compactBtnStyle);
@@ -310,6 +350,7 @@ FloatingTimerWidget::FloatingTimerWidget(ApplicationController& app, QWidget* pa
 
     compactRow->addWidget(m_compactClockLabel);
     compactRow->addWidget(m_compactPlayPauseBtn);
+    compactRow->addWidget(m_compactBreakClockLabel);
     compactRow->addWidget(m_compactDistractionBtn);
     compactRow->addWidget(m_compactToIconBtn);
     outerLayout->addWidget(m_compactContainer);
@@ -518,6 +559,65 @@ void FloatingTimerWidget::syncFromEngine() {
 
     m_clockLabel->setText(clockStr);
     m_compactClockLabel->setText(clockStr);
+
+    const bool modeSwitched = (isPomo != m_ctrlIsPomo);
+    if (modeSwitched) {
+        if (!isPomo) {
+            m_ctrlRow->removeWidget(m_stopResetBtn);
+            m_ctrlRow->removeWidget(m_modeToggleBtn);
+            m_swSecondaryRow->addWidget(m_stopResetBtn, 1);
+            m_swSecondaryRow->addWidget(m_modeToggleBtn, 1);
+            m_swSecondaryContainer->setVisible(true);
+            m_fullSwStudyChip->setVisible(true);
+            m_fullSwBreakChip->setVisible(true);
+            m_compactBreakClockLabel->setVisible(true);
+        } else {
+            m_swSecondaryRow->removeWidget(m_stopResetBtn);
+            m_swSecondaryRow->removeWidget(m_modeToggleBtn);
+            m_ctrlRow->addWidget(m_stopResetBtn);
+            m_ctrlRow->addWidget(m_modeToggleBtn);
+            m_swSecondaryContainer->setVisible(false);
+            m_fullSwStudyChip->setVisible(false);
+            m_fullSwBreakChip->setVisible(false);
+            m_compactBreakClockLabel->setVisible(false);
+        }
+        m_ctrlIsPomo = isPomo;
+        if (m_state != FloatingWidgetState::Icon) {
+            resizeToFitContent();
+        }
+    }
+
+    if (!isPomo) {
+        const QString breakStr = timeutil::formatSecondsClock(tm.stopwatchBreakSeconds());
+        m_fullSwStudyClock->setText(clockStr);
+        m_fullSwBreakClock->setText(breakStr);
+        m_compactBreakClockLabel->setText(QStringLiteral("BRK %1").arg(breakStr));
+
+        const bool studyActive = (st == TimerRunStatus::Running);
+        const bool breakActive = (st == TimerRunStatus::Paused);
+        m_fullSwStudyChip->setStyleSheet(studyActive
+            ? QStringLiteral("QFrame { background-color: #261C12; border: 1px solid #F49A45; border-radius: 7px; }")
+            : QStringLiteral("QFrame { background-color: #1F1F1F; border: 1px solid #303030; border-radius: 7px; }"));
+        m_fullSwStudyClock->setStyleSheet(studyActive
+            ? QStringLiteral("color: #F49A45; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+            : QStringLiteral("color: #B0B0B0; font-size: 13px; font-weight: 700; border: none; background: transparent;"));
+
+        m_fullSwBreakChip->setStyleSheet(breakActive
+            ? QStringLiteral("QFrame { background-color: #14241C; border: 1px solid #65B98A; border-radius: 7px; }")
+            : QStringLiteral("QFrame { background-color: #1F1F1F; border: 1px solid #303030; border-radius: 7px; }"));
+        m_fullSwBreakClock->setStyleSheet(breakActive
+            ? QStringLiteral("color: #65B98A; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+            : QStringLiteral("color: #888888; font-size: 13px; font-weight: 700; border: none; background: transparent;"));
+
+        m_compactClockLabel->setStyleSheet(studyActive
+            ? QStringLiteral("color: #F49A45; font-weight: 700; font-size: 12px; background: transparent;")
+            : QStringLiteral("color: #C8C8C8; font-weight: 700; font-size: 12px; background: transparent;"));
+        m_compactBreakClockLabel->setStyleSheet(breakActive
+            ? QStringLiteral("color: #65B98A; font-weight: 700; font-size: 11px; background: transparent;")
+            : QStringLiteral("color: #7D7D7D; font-weight: 700; font-size: 11px; background: transparent;"));
+    } else {
+        m_compactClockLabel->setStyleSheet(QStringLiteral("color: #F4F4F4; font-weight: 700; font-size: 12px; background: transparent;"));
+    }
 
     if (st == TimerRunStatus::Running) {
         m_startPauseBtn->setText(QStringLiteral("Pause"));

@@ -8,6 +8,7 @@
 #include "../rewards/RewardsPage.h"
 #include "../settings/SettingsPage.h"
 #include "../../core/Theme.h"
+#include "../../utils/SoundPlayer.h"
 #include "../../widgets/FloatingTimerWidget.h"
 #include "../../widgets/TrayController.h"
 
@@ -164,6 +165,12 @@ MainWindow::MainWindow(ApplicationController& app, QWidget* parent)
 
     connect(&m_app, &ApplicationController::dataChanged, this, &MainWindow::updateHud);
     connect(&m_app, &ApplicationController::reminderTriggered, this, &MainWindow::showReminderToast);
+    connect(&m_app.timer(), &TimerEngine::phaseCompleted, this, [this](PomodoroPhase completedPhase) {
+        if (completedPhase == PomodoroPhase::Focus &&
+            m_app.northStarRepo().getBoolSetting(QStringLiteral("timer.completion_sound"), true)) {
+            sound::playPomodoroComplete();
+        }
+    });
 
     // Shortcut Ctrl+Shift+D for distraction capture
     auto* distShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+D")), this);
